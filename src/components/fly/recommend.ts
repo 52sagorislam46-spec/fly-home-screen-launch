@@ -180,3 +180,66 @@ export function stableAppend(prevOrder: string[], ranked: Post[]): Post[] {
   const keptIds = new Set(kept.map((p) => p.id));
   return [...kept, ...ranked.filter((p) => !keptIds.has(p.id))];
 }
+
+/** Keep newly published items first, or shuffle the existing order on refresh. */
+export function refreshOrderIds<T extends { id: string }>(
+  items: readonly T[],
+  previousOrder: readonly string[],
+  newIds: readonly string[],
+  random: () => number = Math.random,
+): string[] {
+  const itemIds = [...new Set(items.map((item) => item.id))];
+  const availableIds = new Set(itemIds);
+  const previousIds = [...new Set(previousOrder)].filter((id) => availableIds.has(id));
+  const previousSet = new Set(previousIds);
+  const currentOrder = [
+    ...previousIds,
+    ...itemIds.filter((id) => !previousSet.has(id)),
+  ];
+  const freshIds = [...new Set(newIds)];
+
+  if (freshIds.length > 0) {
+    const freshSet = new Set(freshIds);
+    return [...freshIds, ...currentOrder.filter((id) => !freshSet.has(id))];
+  }
+
+  const shuffled = [...currentOrder];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const target = Math.min(index, Math.max(0, Math.floor(random() * (index + 1))));
+    const current = shuffled[index];
+    const targetValue = shuffled[target];
+    if (current === undefined || targetValue === undefined) continue;
+    shuffled[index] = targetValue;
+    shuffled[target] = current;
+  }
+
+  if (shuffled.length > 1 && shuffled.every((id, index) => id === currentOrder[index])) {
+    const first = shuffled[0];
+    if (first !== undefined) return [...shuffled.slice(1), first];
+  }
+  return shuffled;
+}
+
+/** Browser-only saved ordering; safe to call from shared SSR modules. */
+export function readSavedOrder(key: string): string[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string")
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOrder(key: string, ids: readonly string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids));
+  } catch {
+    // Keep the feed usable when browser storage is unavailable.
+  }
+}

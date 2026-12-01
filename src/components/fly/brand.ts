@@ -1,0 +1,1 @@
+export const FLY_LOGO_SRC = "/icon-512.png";
