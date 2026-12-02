@@ -1,4 +1,4 @@
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "../components/fly/brand";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {

@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 import { Download, Loader2, X } from "lucide-react";
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "./brand";
 import {
   markUpdateSeen,
   startAppUpdateDownload,

@@ -1,7 +1,7 @@
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "./brand";
 import { initAppLanguage } from "../../lib/appLanguage";
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { rankForYou, stableAppend, trendingTags, viralIds } from "./recommend";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { rankForYou, readSavedOrder, refreshOrderIds, saveOrder, stableAppend, trendingTags, viralIds } from "./recommend";
 import { AD_CONFIG, BannerAd, InterstitialHost } from "./ads";
 import { PremiumThemeHost } from "./premium";
 import { AppUpdateBanner } from "./AppUpdate";
@@ -58,39 +58,67 @@ function Feed({
   unreadCount: number;
   apiRef?: MutableRefObject<{ refresh: () => void } | null>;
 }) {
+  const FEED_SEEN_KEY = "fly_feed_seen_v1";
   const { posts, loading, loadingMore, hasMore, loadMore, refresh } =
     usePosts();
   const { user, profile } = useAuth();
   const [tag, setTag] = useState<string | null>(null);
   const [feedMode, setFeedMode] = useState<"foryou" | "latest">("foryou");
   const orderRef = useRef<string[]>([]);
+  const seenIdsRef = useRef<string[] | null>(null);
+  const [orderInitialized, setOrderInitialized] = useState(false);
+
+  useEffect(() => {
+    if (orderInitialized || posts.length === 0) return;
+    const savedSeen = readSavedOrder(FEED_SEEN_KEY);
+    const seen = new Set(savedSeen ?? []);
+    const newIds = posts.filter((post) => !seen.has(post.id)).map((post) => post.id);
+    orderRef.current = refreshOrderIds(posts, savedSeen ?? [], newIds);
+    const nextSeen = [...new Set([...(savedSeen ?? []), ...posts.map((post) => post.id)])];
+    seenIdsRef.current = nextSeen;
+    saveOrder(FEED_SEEN_KEY, nextSeen);
+    setOrderInitialized(true);
+  }, [orderInitialized, posts]);
+
   const tags = collectTags(posts);
   const trending = useMemo(() => trendingTags(posts), [posts]);
   const viral = useMemo(() => viralIds(posts), [posts]);
   const orderedPosts = useMemo(() => {
-    if (feedMode === "latest") return posts;
-    const ranked = stableAppend(orderRef.current, rankForYou(posts, user?.uid, profile?.following ?? []));
-    orderRef.current = ranked.map((p) => p.id);
-    return ranked;
+    const ranked = feedMode === "latest"
+      ? posts
+      : rankForYou(posts, user?.uid, profile?.following ?? []);
+    if (!orderInitialized) return ranked;
+    const ordered = stableAppend(orderRef.current, ranked);
+    orderRef.current = ordered.map((post) => post.id);
+    return ordered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posts, feedMode]);
+  }, [posts, feedMode, orderInitialized]);
   const sponsored = useBoostPosts("approved");
   const visiblePosts = tag ? filterByTag(orderedPosts, tag) : mixSponsored(orderedPosts, sponsored ?? []);
 
-  const refreshFeed = () => {
+  const refreshFeed = useCallback(async () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    orderRef.current = [];
-    void refresh();
-  };
+    const fresh = await refresh();
+    const seenIds = seenIdsRef.current ?? readSavedOrder(FEED_SEEN_KEY) ?? posts.map((post) => post.id);
+    const seen = new Set(seenIds);
+    const itemsById = new Map([...posts, ...fresh].map((post) => [post.id, post]));
+    const items = [...itemsById.values()];
+    const newIds = fresh.filter((post) => !seen.has(post.id)).map((post) => post.id);
+    orderRef.current = refreshOrderIds(items, orderRef.current, newIds);
+    const nextSeen = [...new Set([...seenIds, ...items.map((post) => post.id)])];
+    seenIdsRef.current = nextSeen;
+    saveOrder(FEED_SEEN_KEY, nextSeen);
+    setOrderInitialized(true);
+  }, [posts, refresh]);
 
   useEffect(() => {
     if (!apiRef) return;
-    apiRef.current = { refresh: refreshFeed };
+    apiRef.current = { refresh: () => { void refreshFeed(); } };
     return () => {
       apiRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiRef, refresh]);
+  }, [apiRef, refreshFeed]);
 
   // Pull-to-refresh on the home timeline (Facebook-style, ~1s loader).
   const [pull, setPull] = useState(0);
@@ -113,7 +141,7 @@ function Feed({
       if (d > 60 && !pulling) {
         setPulling(true);
         orderRef.current = [];
-        void Promise.all([refresh(), new Promise((r) => setTimeout(r, 1000))]).finally(() =>
+        void Promise.all([refreshFeed(), new Promise((r) => setTimeout(r, 1000))]).finally(() =>
           setPulling(false),
         );
       }
@@ -126,7 +154,7 @@ function Feed({
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
     };
-  }, [refresh, pulling]);
+  }, [refreshFeed, pulling]);
 
   return (
     <div>

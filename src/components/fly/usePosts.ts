@@ -189,7 +189,7 @@ export function usePosts(pageSize = 40) {
 
   // Pulls the newest page straight from the server so newly uploaded posts
   // appear even if the live listener is backed by cache.
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<Post[]> => {
     setRefreshing(true);
     try {
       const snap = await getDocsFromServer(
@@ -205,8 +205,10 @@ export function usePosts(pageSize = 40) {
       windowIdsRef.current = new Set(fresh.map((post) => post.id));
       setPosts((previous) => mergePostPages(previous, fresh, prevWindowIds).list);
       setHasMore(snap.docs.length === pageSize);
+      return fresh;
     } catch {
       /* Keep the currently loaded feed available if refresh is offline. */
+      return [];
     } finally {
       setRefreshing(false);
     }
@@ -321,7 +323,7 @@ export function useReels(pageSize = 5) {
 
   // Pull-to-refresh: fetch the newest page of reels straight from the server
   // and reset pagination so the feed starts fresh from the top.
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<Post[]> => {
     setRefreshing(true);
     try {
       const snap = await getDocsFromServer(query(baseQuery(), limit(fetchSize)));
@@ -333,8 +335,10 @@ export function useReels(pageSize = 5) {
       windowIdsRef.current = new Set(fresh.map((p) => p.id));
       setReels((prev) => mergePostPages(prev, fresh, prevWindowIds).list);
       setHasMore(snap.docs.length === fetchSize);
+      return fresh;
     } catch {
       /* Keep the currently loaded feed available if refresh is offline. */
+      return [];
     } finally {
       setRefreshing(false);
     }

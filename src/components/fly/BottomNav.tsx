@@ -1,4 +1,6 @@
 import { Home, MessageCircle, Clapperboard, User, Plus, Search } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 
 const LEFT_TABS = [
   { id: "home", label: "Home", icon: Home },
@@ -72,8 +74,36 @@ export function BottomNav({
   searching: boolean;
   messagesBadge?: boolean;
 }) {
-  return (
-    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-gray-100 pb-[env(safe-area-inset-bottom)] z-40">
+  const [portalReady, setPortalReady] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => setPortalReady(true), []);
+
+  useEffect(() => {
+    if (!portalReady) return;
+    const updateViewportBottom = () => {
+      const viewport = window.visualViewport;
+      const bottomGap = viewport
+        ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
+        : 0;
+      navRef.current?.style.setProperty("--fly-nav-viewport-bottom", `${bottomGap}px`);
+    };
+    updateViewportBottom();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", updateViewportBottom);
+    viewport?.addEventListener("scroll", updateViewportBottom);
+    window.addEventListener("resize", updateViewportBottom);
+    return () => {
+      viewport?.removeEventListener("resize", updateViewportBottom);
+      viewport?.removeEventListener("scroll", updateViewportBottom);
+      window.removeEventListener("resize", updateViewportBottom);
+    };
+  }, [portalReady]);
+
+  if (!portalReady) return null;
+
+  return createPortal(
+    <nav ref={navRef} className="fixed bottom-[var(--fly-nav-viewport-bottom)] left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-gray-100 pb-[env(safe-area-inset-bottom)] z-40">
       <div className="flex items-center justify-around h-16 px-1">
         {LEFT_TABS.map((t) => (
           <NavButton
@@ -111,6 +141,7 @@ export function BottomNav({
           />
         ))}
       </div>
-    </nav>
+    </nav>,
+    document.body,
   );
 }

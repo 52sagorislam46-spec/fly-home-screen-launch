@@ -1,4 +1,4 @@
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "./brand";
 
 /** Branded launch screen shown while the app checks sign-in. */
 export function SplashScreen() {

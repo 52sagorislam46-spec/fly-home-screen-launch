@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "./brand";
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -33,7 +33,7 @@ export function InstallBanner() {
 
   return (
     <div className="fixed inset-x-3 bottom-20 z-[100] flex items-center gap-3 rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-xl">
-      <img src={(flyLogo as { url: string }).url} alt="Fly" className="h-12 w-12 rounded-xl" />
+      <img src={flyLogo.url} alt="Fly" className="h-12 w-12 rounded-xl" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">Fly অ্যাপ ইনস্টল করুন</p>
         <p className="text-xs text-muted-foreground">

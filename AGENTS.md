@@ -31,3 +31,4 @@ use the editor.
 
 ## Imported application
 - During source imports, preserve external data/auth providers and this project's Lovable identity and pinned TanStack versions to avoid an accidental backend cutover or framework drift.
+- Render the mobile bottom navigation through a body portal and track the visual viewport, because mobile browser chrome and transformed ancestors can shift fixed bars.

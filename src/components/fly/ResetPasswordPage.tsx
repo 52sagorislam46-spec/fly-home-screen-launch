@@ -1,4 +1,4 @@
-import flyLogo from "@/assets/fly-logo-cropped.png.asset.json";
+import { flyLogo } from "./brand";
 import { useEffect, useState } from "react";
 import { Bird, Eye, EyeOff, Loader2 } from "lucide-react";
 import { verifyPasswordResetCode, confirmPasswordReset } from "firebase/auth";

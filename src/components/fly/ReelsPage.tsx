@@ -11,7 +11,7 @@ import { useAuth } from "./AuthContext";
 import { notifyPostDeleted, useReels } from "./usePosts";
 import { isPreloadedReel } from "./preloadedReels";
 import { TagFilterBar, collectTags, filterByTag } from "./TagFilterBar";
-import { rankForYou, recordComment, recordLike, recordShare, recordWatch, stableAppend, trendingTags } from "./recommend";
+import { rankForYou, readSavedOrder, recordComment, recordLike, recordShare, recordWatch, refreshOrderIds, saveOrder, stableAppend, trendingTags } from "./recommend";
 import { CommentItem } from "./PostCard";
 import { fetchProfile, sendMessage } from "./chat";
 import { timeAgo } from "../../lib/time";
@@ -20,6 +20,8 @@ import type { Comment, Post, UserProfile } from "./types";
 import { isVipOf, ReelVipLock } from "./vip";
 import { isAdminVip, UserBadges } from "./badges";
 import { ProductCard } from "./shop";
+
+const REEL_SEEN_KEY = "fly_reels_seen_v1";
 
 function Reel({
   post,
@@ -836,18 +838,32 @@ export function ReelsPage({
     [allReelsRaw],
   );
   const reelOrderRef = useRef<string[]>([]);
+  const seenReelIdsRef = useRef<string[] | null>(null);
+  const [reelOrderReady, setReelOrderReady] = useState(false);
+
+  useEffect(() => {
+    if (reelOrderReady || allReels.length === 0) return;
+    const savedSeen = readSavedOrder(REEL_SEEN_KEY);
+    const seen = new Set(savedSeen ?? []);
+    const newIds = allReels.filter((reel) => !seen.has(reel.id)).map((reel) => reel.id);
+    reelOrderRef.current = refreshOrderIds(allReels, savedSeen ?? [], newIds);
+    const nextSeen = [...new Set([...(savedSeen ?? []), ...allReels.map((reel) => reel.id)])];
+    seenReelIdsRef.current = nextSeen;
+    saveOrder(REEL_SEEN_KEY, nextSeen);
+    setReelOrderReady(true);
+  }, [allReels, reelOrderReady]);
+
   const tabReels = useMemo(() => {
     if (tab === "friends" && profile)
       return allReels.filter((p) => profile.following.includes(p.authorId));
     // "For You": rank by watch-time, likes & interests; never reshuffle reels already shown.
-    const ranked = stableAppend(
-      reelOrderRef.current,
-      rankForYou(allReels, profile?.uid, profile?.following ?? []),
-    );
-    reelOrderRef.current = ranked.map((p) => p.id);
-    return ranked;
+    const ranked = rankForYou(allReels, profile?.uid, profile?.following ?? []);
+    if (!reelOrderReady) return ranked;
+    const ordered = stableAppend(reelOrderRef.current, ranked);
+    reelOrderRef.current = ordered.map((reel) => reel.id);
+    return ordered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allReels, tab]);
+  }, [allReels, tab, reelOrderReady]);
   const tags = useMemo(() => collectTags(tabReels), [tabReels]);
   const trending = useMemo(() => trendingTags(allReels), [allReels]);
   const reels = useMemo(() => filterByTag(tabReels, tag), [tabReels, tag]);
@@ -897,6 +913,21 @@ export function ReelsPage({
 
   const PULL_THRESHOLD = 70;
 
+  const refreshReels = async () => {
+    const fresh = (await refresh()).filter((reel) => secureUrl(reel.mediaUrl));
+    const seenIds = seenReelIdsRef.current ?? readSavedOrder(REEL_SEEN_KEY) ?? allReels.map((reel) => reel.id);
+    const seen = new Set(seenIds);
+    const itemsById = new Map([...allReels, ...fresh].map((reel) => [reel.id, reel]));
+    const items = [...itemsById.values()];
+    const newIds = fresh.filter((reel) => !seen.has(reel.id)).map((reel) => reel.id);
+    reelOrderRef.current = refreshOrderIds(items, reelOrderRef.current, newIds);
+    const nextSeen = [...new Set([...seenIds, ...items.map((reel) => reel.id)])];
+    seenReelIdsRef.current = nextSeen;
+    saveOrder(REEL_SEEN_KEY, nextSeen);
+    setReelOrderReady(true);
+    feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  };
+
   const onTouchStart = (e: React.TouchEvent) => {
     const el = feedRef.current;
     if (!el || el.scrollTop > 2 || refreshing) return;
@@ -918,9 +949,7 @@ export function ReelsPage({
 
   const onTouchEnd = () => {
     if (pullStartRef.current != null && pull >= PULL_THRESHOLD) {
-      void refresh().then(() => {
-        feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
-      });
+      void refreshReels();
     }
     pullStartRef.current = null;
     setPull(0);
