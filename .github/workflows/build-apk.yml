@@ -1,0 +1,64 @@
+name: Build Fly Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build downloadable Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-37"
+
+      - name: Install project packages
+        run: bun install --frozen-lockfile
+
+      - name: Generate Android app icon and splash assets
+        run: >-
+          bunx capacitor-assets generate --android --assetPath assets
+          --iconBackgroundColor "#452968"
+          --splashBackgroundColor "#ffffff"
+
+      - name: Sync the Android app
+        run: bunx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fly-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
