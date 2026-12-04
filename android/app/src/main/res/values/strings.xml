@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fly</string>
+    <string name="title_activity_main">Fly</string>
+    <string name="package_name">com.fly.social</string>
+    <string name="custom_url_scheme">com.fly.social</string>
+</resources>
