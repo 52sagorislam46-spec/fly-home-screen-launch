@@ -33,3 +33,4 @@ use the editor.
 - During source imports, preserve external data/auth providers and this project's Lovable identity and pinned TanStack versions to avoid an accidental backend cutover or framework drift.
 - Render the mobile bottom navigation through a body portal and track the visual viewport, because mobile browser chrome and transformed ancestors can shift fixed bars.
 - The Capacitor Android shell loads the hosted Vercel app because server routes must execute there; do not imply bundled offline support until requested after APK installation.
+- Keep Android compile/target SDK versions aligned with the platform installed by the GitHub Actions workflow, because CI must build against an available SDK.
