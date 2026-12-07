@@ -51,12 +51,27 @@ export const Route = createFileRoute("/api/email-otp")({
         } | null;
         if (!body || !validEmail(body.email)) return Response.json({ error: "Invalid email" }, { status: 400 });
         const email = body.email.trim().toLowerCase();
-        if (!process.env["OTP_SECRET"]) return Response.json({ configured: false });
+
+        const lovableKey = process.env["LOVABLE_API_KEY"];
+        const gmailKey = process.env["GOOGLE_MAIL_API_KEY"];
+        const otpSecret = process.env["OTP_SECRET"];
+
+        // If keys are missing on Vercel, forward to Lovable where Gmail is active:
+        if (!otpSecret || !lovableKey || !gmailKey) {
+          try {
+            const proxyRes = await fetch("https://fly-home-screen-launch.lovable.app/api/email-otp", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            });
+            const data = await proxyRes.json();
+            return Response.json(data, { status: proxyRes.status });
+          } catch {
+            return Response.json({ configured: false });
+          }
+        }
 
         if (body.action === "send") {
-          const lovableKey = process.env["LOVABLE_API_KEY"];
-          const gmailKey = process.env["GOOGLE_MAIL_API_KEY"];
-          if (!lovableKey || !gmailKey) return Response.json({ configured: false });
           const n = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
           const code = String(n % 1_000_000).padStart(6, "0");
           const exp = Date.now() + TTL_MS;
