@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "48342961325",
+    "project_id": "fly-c7445",
+    "storage_bucket": "fly-c7445.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:48342961325:android:e2e33806add5fcaea28a24",
+        "android_client_info": {
+          "package_name": "com.fly.social"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "48342961325-qc9btuvud10l8uu5gdeef4cij4ohiad4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsf6ycw-pEtrCmdmfHaXKsj-JvpctaZ_c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "48342961325-dciuj078jk11lij2iq54vss3i1nlqu0b.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
