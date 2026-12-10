@@ -10,6 +10,8 @@ import android.webkit.JavascriptInterface;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
@@ -50,38 +52,46 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void setupNativeBridge() {
-        if (bridge != null && bridge.getWebView() != null) {
-            bridge.getWebView().addJavascriptInterface(new Object() {
-                @JavascriptInterface
-                public String getFcmToken() {
-                    return fcmToken != null ? fcmToken : "";
-                }
-            }, "FlyAndroidBridge");
-        }
+        try {
+            if (bridge != null && bridge.getWebView() != null) {
+                bridge.getWebView().addJavascriptInterface(new Object() {
+                    @JavascriptInterface
+                    public String getFcmToken() {
+                        return fcmToken != null ? fcmToken : "";
+                    }
+                }, "FlyAndroidBridge");
+            }
+        } catch (Exception ignored) {}
     }
 
     private void fetchFcmToken() {
         try {
-            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                if (task.isSuccessful() && task.getResult() != null) {
-                    fcmToken = task.getResult();
-                    pushTokenToWebView(fcmToken);
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
+                @Override
+                public void onComplete(Task<String> task) {
+                    if (task.isSuccessful() && task.getResult() != null) {
+                        fcmToken = task.getResult();
+                        pushTokenToWebView(fcmToken);
+                    }
                 }
             });
         } catch (Exception ignored) {}
     }
 
-    private void pushTokenToWebView(String token) {
+    private void pushTokenToWebView(final String token) {
         if (token == null || token.isEmpty()) return;
-        runOnUiThread(() -> {
-            try {
-                if (bridge != null && bridge.getWebView() != null) {
-                    String js = "window.__FLY_NATIVE_FCM_TOKEN__ = '" + token + "';" +
-                                "try { localStorage.setItem('fly.nativeFcmToken', '" + token + "'); } catch(e){}" +
-                                "window.dispatchEvent(new CustomEvent('fly-native-token', { detail: '" + token + "' }));";
-                    bridge.getWebView().evaluateJavascript(js, null);
-                }
-            } catch (Exception ignored) {}
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (bridge != null && bridge.getWebView() != null) {
+                        String js = "window.__FLY_NATIVE_FCM_TOKEN__ = '" + token + "';" +
+                                    "try { localStorage.setItem('fly.nativeFcmToken', '" + token + "'); } catch(e){}" +
+                                    "window.dispatchEvent(new CustomEvent('fly-native-token', { detail: '" + token + "' }));";
+                        bridge.getWebView().evaluateJavascript(js, null);
+                    }
+                } catch (Exception ignored) {}
+            }
         });
     }
 
