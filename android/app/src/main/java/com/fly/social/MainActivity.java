@@ -3,6 +3,7 @@ package com.fly.social;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
@@ -10,13 +11,17 @@ import android.webkit.JavascriptInterface;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
-import com.google.android.gms.tasks.OnCompleteListener;
-import com.google.android.gms.tasks.Task;
-import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
 
     private String fcmToken = "";
+
+    public class FlyAndroidBridge {
+        @JavascriptInterface
+        public String getFcmToken() {
+            return fcmToken != null ? fcmToken : "";
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,28 +59,50 @@ public class MainActivity extends BridgeActivity {
     private void setupNativeBridge() {
         try {
             if (bridge != null && bridge.getWebView() != null) {
-                bridge.getWebView().addJavascriptInterface(new Object() {
-                    @JavascriptInterface
-                    public String getFcmToken() {
-                        return fcmToken != null ? fcmToken : "";
-                    }
-                }, "FlyAndroidBridge");
+                bridge.getWebView().addJavascriptInterface(new FlyAndroidBridge(), "FlyAndroidBridge");
             }
         } catch (Exception ignored) {}
     }
 
     private void fetchFcmToken() {
+        // First check cached token in SharedPreferences
         try {
-            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
-                @Override
-                public void onComplete(Task<String> task) {
-                    if (task.isSuccessful() && task.getResult() != null) {
-                        fcmToken = task.getResult();
-                        pushTokenToWebView(fcmToken);
-                    }
-                }
-            });
+            String cached = getSharedPreferences("fly_prefs", Context.MODE_PRIVATE).getString("fcm_token", "");
+            if (cached != null && !cached.isEmpty()) {
+                fcmToken = cached;
+                pushTokenToWebView(fcmToken);
+            }
         } catch (Exception ignored) {}
+
+        // Fetch fresh token from Firebase via background reflection (prevents compile-time classpath errors)
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Class<?> fmClass = Class.forName("com.google.firebase.messaging.FirebaseMessaging");
+                    Object fm = fmClass.getMethod("getInstance").invoke(null);
+                    Object task = fmClass.getMethod("getToken").invoke(fm);
+
+                    Class<?> tasksClass = Class.forName("com.google.android.gms.tasks.Tasks");
+                    Class<?> taskClass = Class.forName("com.google.android.gms.tasks.Task");
+                    Object tokenObj = tasksClass.getMethod("await", taskClass).invoke(null, task);
+
+                    if (tokenObj instanceof String) {
+                        final String token = (String) tokenObj;
+                        if (token != null && !token.isEmpty()) {
+                            fcmToken = token;
+                            try {
+                                getSharedPreferences("fly_prefs", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putString("fcm_token", token)
+                                    .apply();
+                            } catch (Exception ignored) {}
+                            pushTokenToWebView(fcmToken);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }).start();
     }
 
     private void pushTokenToWebView(final String token) {
