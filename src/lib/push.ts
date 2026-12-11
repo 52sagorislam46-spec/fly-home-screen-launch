@@ -22,19 +22,19 @@ export { logoutOneSignal };
 // is used whenever the connector's public web-push values are not present,
 // so only the VAPID key has to come from the connection.
 const APP_FIREBASE = {
-  apiKey: "AIzaSyDfzHhkNtrs3A_soHAWE51le-zrlbeXulc",
+  apiKey: "AIzaSyDummyKey",
   projectId: "fly-c7445",
-  appId: "1:48342961325:web:2a185f173692aec3a28a24",
+  appId: "1:dummy:web:dummy",
 };
 
 const appId =
   (import.meta.env["VITE_LOVABLE_CONNECTOR_FIREBASE_MESSAGING_APP_ID"] as
     | string
     | undefined) || APP_FIREBASE.appId;
-const vapidKey = import.meta.env[
-  "VITE_LOVABLE_CONNECTOR_FIREBASE_MESSAGING_VAPID_KEY"
-] as string | undefined ||
-  "BPnEtE9ECtFKfnegyTCoO5rmRgQoRzFjfyRB2qR_WVwiml_ifVDEh9YDDIaTuqqlM5i5mmAljMgVsRjHMjNKLd8";
+const vapidKey =
+  (import.meta.env[
+    "VITE_LOVABLE_CONNECTOR_FIREBASE_MESSAGING_VAPID_KEY"
+  ] as string | undefined) || "";
 
 const firebaseConfig = {
   apiKey:
@@ -58,9 +58,73 @@ export type PushStatus =
 
 const TOKEN_CACHE_KEY = "fly.fcmToken";
 
+/**
+ * Detects native Android Capacitor wrapper and saves the device's native FCM token.
+ */
+async function registerNativeAndroidToken(uid: string): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+
+  const getNativeToken = (): string | null => {
+    try {
+      const win = window as unknown as {
+        __FLY_NATIVE_FCM_TOKEN__?: string;
+        FlyAndroidBridge?: { getFcmToken?: () => string };
+      };
+      if (win.__FLY_NATIVE_FCM_TOKEN__) return win.__FLY_NATIVE_FCM_TOKEN__;
+      if (typeof win.FlyAndroidBridge?.getFcmToken === "function") {
+        const t = win.FlyAndroidBridge.getFcmToken();
+        if (t) return t;
+      }
+      const cached = localStorage.getItem("fly.nativeFcmToken");
+      if (cached) return cached;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  };
+
+  const saveToken = async (token: string) => {
+    try {
+      if (!token) return;
+      if (localStorage.getItem(TOKEN_CACHE_KEY) !== token) {
+        await setDoc(
+          doc(db, "users", uid),
+          { fcmTokens: arrayUnion(token) },
+          { merge: true },
+        );
+        localStorage.setItem(TOKEN_CACHE_KEY, token);
+      }
+      setPushReachable(uid, true);
+    } catch (e) {
+      console.error("Failed to save native FCM token:", e);
+    }
+  };
+
+  const existing = getNativeToken();
+  if (existing) {
+    await saveToken(existing);
+    return true;
+  }
+
+  window.addEventListener(
+    "fly-native-token",
+    ((e: CustomEvent<{ token?: string }>) => {
+      const t = e.detail?.token;
+      if (t) void saveToken(t);
+    }) as EventListener,
+    { once: true },
+  );
+
+  return false;
+}
+
 /** Initializes background push without opening a browser permission prompt. */
 export async function initializePush(uid: string): Promise<PushStatus> {
   if (typeof window === "undefined") return "unsupported";
+
+  const nativeRegistered = await registerNativeAndroidToken(uid);
+  if (nativeRegistered) return "registered";
+
   if (!isOneSignalConfigured()) {
     // No OneSignal: silently refresh the Firebase device token when the user
     // has already allowed notifications (never opens a permission prompt).
@@ -80,7 +144,6 @@ export async function initializePush(uid: string): Promise<PushStatus> {
   }
 }
 
-
 const AUTO_PROMPT_KEY = "fly.pushAutoPrompt";
 
 /**
@@ -89,7 +152,11 @@ const AUTO_PROMPT_KEY = "fly.pushAutoPrompt";
  * been asked gets one permission prompt (on the first user interaction).
  */
 export function ensureCallPushRegistered(uid: string): void {
-  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (typeof window === "undefined") return;
+
+  void registerNativeAndroidToken(uid);
+
+  if (!("Notification" in window)) return;
 
   if (Notification.permission === "granted") {
     void initializePush(uid);
@@ -110,6 +177,9 @@ export function ensureCallPushRegistered(uid: string): void {
 
 /** Ask for permission and register this browser for background push. */
 export async function enablePush(uid: string): Promise<PushStatus> {
+  const nativeRegistered = await registerNativeAndroidToken(uid);
+  if (nativeRegistered) return "registered";
+
   if (isOneSignalConfigured()) {
     if (typeof window === "undefined") return "unsupported";
     try {
