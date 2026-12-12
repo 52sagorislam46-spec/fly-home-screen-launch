@@ -10,7 +10,11 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends BridgeActivity {
 
@@ -19,6 +23,11 @@ public class MainActivity extends BridgeActivity {
     public class FlyAndroidBridge {
         @JavascriptInterface
         public String getFcmToken() {
+            if (fcmToken == null || fcmToken.isEmpty()) {
+                try {
+                    fcmToken = getSharedPreferences("fly_prefs", Context.MODE_PRIVATE).getString("fcm_token", "");
+                } catch (Exception ignored) {}
+            }
             return fcmToken != null ? fcmToken : "";
         }
     }
@@ -65,7 +74,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void fetchFcmToken() {
-        // First check cached token in SharedPreferences
+        // 1. First check cached token in SharedPreferences
         try {
             String cached = getSharedPreferences("fly_prefs", Context.MODE_PRIVATE).getString("fcm_token", "");
             if (cached != null && !cached.isEmpty()) {
@@ -74,35 +83,28 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {}
 
-        // Fetch fresh token from Firebase via background reflection (prevents compile-time classpath errors)
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Class<?> fmClass = Class.forName("com.google.firebase.messaging.FirebaseMessaging");
-                    Object fm = fmClass.getMethod("getInstance").invoke(null);
-                    Object task = fmClass.getMethod("getToken").invoke(fm);
-
-                    Class<?> tasksClass = Class.forName("com.google.android.gms.tasks.Tasks");
-                    Class<?> taskClass = Class.forName("com.google.android.gms.tasks.Task");
-                    Object tokenObj = tasksClass.getMethod("await", taskClass).invoke(null, task);
-
-                    if (tokenObj instanceof String) {
-                        final String token = (String) tokenObj;
-                        if (token != null && !token.isEmpty()) {
-                            fcmToken = token;
-                            try {
-                                getSharedPreferences("fly_prefs", Context.MODE_PRIVATE)
-                                    .edit()
-                                    .putString("fcm_token", token)
-                                    .apply();
-                            } catch (Exception ignored) {}
-                            pushTokenToWebView(fcmToken);
-                        }
+        // 2. Fetch fresh token directly from Firebase Messaging
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
+                @Override
+                public void onComplete(@NonNull Task<String> task) {
+                    if (!task.isSuccessful() || task.getResult() == null) {
+                        return;
                     }
-                } catch (Exception ignored) {}
-            }
-        }).start();
+                    String token = task.getResult();
+                    if (token != null && !token.isEmpty()) {
+                        fcmToken = token;
+                        try {
+                            getSharedPreferences("fly_prefs", Context.MODE_PRIVATE)
+                                .edit()
+                                .putString("fcm_token", token)
+                                .apply();
+                        } catch (Exception ignored) {}
+                        pushTokenToWebView(fcmToken);
+                    }
+                }
+            });
+        } catch (Exception ignored) {}
     }
 
     private void pushTokenToWebView(final String token) {
