@@ -18,9 +18,6 @@ import type { NotifyEvent } from "./notificationSettings";
 
 export { logoutOneSignal };
 
-// The app's own Firebase project (same project as the messaging connector)
-// is used whenever the connector's public web-push values are not present,
-// so only the VAPID key has to come from the connection.
 const APP_FIREBASE = {
   apiKey: "AIzaSyDummyKey",
   projectId: "fly-c7445",
@@ -62,7 +59,7 @@ const TOKEN_CACHE_KEY = "fly.fcmToken";
  * Detects native Android Capacitor wrapper and saves the device's native FCM token.
  */
 async function registerNativeAndroidToken(uid: string): Promise<boolean> {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || !uid) return false;
 
   const getNativeToken = (): string | null => {
     try {
@@ -70,13 +67,15 @@ async function registerNativeAndroidToken(uid: string): Promise<boolean> {
         __FLY_NATIVE_FCM_TOKEN__?: string;
         FlyAndroidBridge?: { getFcmToken?: () => string };
       };
-      if (win.__FLY_NATIVE_FCM_TOKEN__) return win.__FLY_NATIVE_FCM_TOKEN__;
+      if (typeof win.__FLY_NATIVE_FCM_TOKEN__ === "string" && win.__FLY_NATIVE_FCM_TOKEN__.length > 10) {
+        return win.__FLY_NATIVE_FCM_TOKEN__;
+      }
       if (typeof win.FlyAndroidBridge?.getFcmToken === "function") {
         const t = win.FlyAndroidBridge.getFcmToken();
-        if (t) return t;
+        if (typeof t === "string" && t.length > 10) return t;
       }
       const cached = localStorage.getItem("fly.nativeFcmToken");
-      if (cached) return cached;
+      if (typeof cached === "string" && cached.length > 10) return cached;
     } catch {
       /* ignore */
     }
@@ -85,15 +84,14 @@ async function registerNativeAndroidToken(uid: string): Promise<boolean> {
 
   const saveToken = async (token: string) => {
     try {
-      if (!token) return;
-      if (localStorage.getItem(TOKEN_CACHE_KEY) !== token) {
-        await setDoc(
-          doc(db, "users", uid),
-          { fcmTokens: arrayUnion(token) },
-          { merge: true },
-        );
-        localStorage.setItem(TOKEN_CACHE_KEY, token);
-      }
+      if (!token || typeof token !== "string" || token.length < 10) return;
+      await setDoc(
+        doc(db, "users", uid),
+        { fcmTokens: arrayUnion(token) },
+        { merge: true },
+      );
+      localStorage.setItem("fly.nativeFcmToken", token);
+      localStorage.setItem(TOKEN_CACHE_KEY, token);
       setPushReachable(uid, true);
     } catch (e) {
       console.error("Failed to save native FCM token:", e);
@@ -106,28 +104,56 @@ async function registerNativeAndroidToken(uid: string): Promise<boolean> {
     return true;
   }
 
-  window.addEventListener(
-    "fly-native-token",
-    ((e: CustomEvent<{ token?: string }>) => {
-      const t = e.detail?.token;
-      if (t) void saveToken(t);
-    }) as EventListener,
-    { once: true },
-  );
+  // Handle both string detail and object detail from native dispatch
+  const handleTokenEvent = (e: Event) => {
+    try {
+      const customEvent = e as CustomEvent<unknown>;
+      const detail = customEvent.detail;
+      let token: string | null = null;
+      if (typeof detail === "string" && detail.length > 10) {
+        token = detail;
+      } else if (detail && typeof detail === "object") {
+        const obj = detail as Record<string, unknown>;
+        if (typeof obj.token === "string" && obj.token.length > 10) {
+          token = obj.token;
+        } else if (typeof obj.detail === "string" && obj.detail.length > 10) {
+          token = obj.detail;
+        }
+      }
+      if (token) {
+        void saveToken(token);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  window.addEventListener("fly-native-token", handleTokenEvent);
+
+  // Poll for token in case native bridge initializes shortly after page load
+  let attempts = 0;
+  const intervalId = window.setInterval(() => {
+    attempts += 1;
+    const token = getNativeToken();
+    if (token) {
+      window.clearInterval(intervalId);
+      void saveToken(token);
+    } else if (attempts >= 15) {
+      window.clearInterval(intervalId);
+    }
+  }, 1000);
 
   return false;
 }
 
 /** Initializes background push without opening a browser permission prompt. */
 export async function initializePush(uid: string): Promise<PushStatus> {
-  if (typeof window === "undefined") return "unsupported";
+  if (typeof window === "undefined" || !uid) return "unsupported";
 
   const nativeRegistered = await registerNativeAndroidToken(uid);
   if (nativeRegistered) return "registered";
 
   if (!isOneSignalConfigured()) {
-    // No OneSignal: silently refresh the Firebase device token when the user
-    // has already allowed notifications (never opens a permission prompt).
     if (!("Notification" in window) || Notification.permission !== "granted") {
       return "not-configured";
     }
@@ -148,11 +174,9 @@ const AUTO_PROMPT_KEY = "fly.pushAutoPrompt";
 
 /**
  * Makes sure this device can receive calls while the app is closed.
- * Already-granted devices just refresh their token; a device that has never
- * been asked gets one permission prompt (on the first user interaction).
  */
 export function ensureCallPushRegistered(uid: string): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !uid) return;
 
   void registerNativeAndroidToken(uid);
 
@@ -177,6 +201,7 @@ export function ensureCallPushRegistered(uid: string): void {
 
 /** Ask for permission and register this browser for background push. */
 export async function enablePush(uid: string): Promise<PushStatus> {
+  if (!uid) return "unsupported";
   const nativeRegistered = await registerNativeAndroidToken(uid);
   if (nativeRegistered) return "registered";
 
@@ -235,19 +260,17 @@ async function enableFcmPush(uid: string): Promise<PushStatus> {
     });
     if (!token) return "denied";
 
-    if (localStorage.getItem(TOKEN_CACHE_KEY) !== token) {
-      await setDoc(
-        doc(db, "users", uid),
-        { fcmTokens: arrayUnion(token) },
-        { merge: true },
-      );
-      localStorage.setItem(TOKEN_CACHE_KEY, token);
-    }
+    await setDoc(
+      doc(db, "users", uid),
+      { fcmTokens: arrayUnion(token) },
+      { merge: true },
+    );
+    localStorage.setItem(TOKEN_CACHE_KEY, token);
 
     setPushReachable(uid, true);
 
     onMessage(messaging, () => {
-      /* foreground alerts are handled by the in-app notification code */
+      /* foreground alerts handled in-app */
     });
     return "registered";
   } catch {
