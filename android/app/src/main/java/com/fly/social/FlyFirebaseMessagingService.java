@@ -22,6 +22,19 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
     private static final String CHANNEL_MESSAGES = "messages";
 
     @Override
+    public void onNewToken(@NonNull String token) {
+        super.onNewToken(token);
+        if (token != null && !token.isEmpty()) {
+            try {
+                getSharedPreferences("fly_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("fcm_token", token)
+                    .apply();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
         super.onMessageReceived(remoteMessage);
 
@@ -140,9 +153,4 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
             }
         }
     }
-
-    @Override
-    public void onNewToken(@NonNull String token) {
-        super.onNewToken(token);
-    }
-            }
+}
