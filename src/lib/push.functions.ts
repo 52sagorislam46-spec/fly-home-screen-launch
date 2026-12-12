@@ -140,6 +140,9 @@ export const sendPushNotification = createServerFn({ method: "POST" })
         await Promise.all(
           data.tokens.map(async (token) => {
             try {
+              // Note: Sending pure data payload with high priority ensures Android
+              // delivers the message directly to FlyFirebaseMessagingService.onMessageReceived()
+              // even when the app is swiped away, killed, or minimized.
               const res = await fetch(fcmUrl, {
                 method: "POST",
                 headers: {
@@ -149,10 +152,6 @@ export const sendPushNotification = createServerFn({ method: "POST" })
                 body: JSON.stringify({
                   message: {
                     token,
-                    notification: {
-                      title: data.title,
-                      body: data.body,
-                    },
                     data: {
                       title: data.title,
                       body: data.body,
@@ -163,14 +162,14 @@ export const sendPushNotification = createServerFn({ method: "POST" })
                     },
                     android: {
                       priority: "HIGH",
-                      notification: {
-                        title: data.title,
-                        body: data.body,
-                        sound: "default",
-                      },
                     },
                     webpush: {
                       headers: { Urgency: "high", TTL: "600" },
+                      notification: {
+                        title: data.title,
+                        body: data.body,
+                        icon: data.icon || "/icon-192.png",
+                      },
                       fcm_options: { link: data.link ?? "/" },
                     },
                   },
@@ -222,19 +221,15 @@ export const sendPushNotification = createServerFn({ method: "POST" })
                     tag: data.tag ?? "",
                     convId: data.convId ?? "",
                   },
+                  android: { priority: "HIGH" },
                   webpush: {
                     headers: { Urgency: "high", TTL: "600" },
-                    fcm_options: { link: data.link ?? "/" },
-                  },
-                  android: { priority: "HIGH" },
-                  apns: {
-                    headers: { "apns-priority": "10" },
-                    payload: {
-                      aps: {
-                        alert: { title: data.title, body: data.body },
-                        sound: "default",
-                      },
+                    notification: {
+                      title: data.title,
+                      body: data.body,
+                      icon: data.icon || "/icon-192.png",
                     },
+                    fcm_options: { link: data.link ?? "/" },
                   },
                 },
               }),
