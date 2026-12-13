@@ -1,8 +1,8 @@
 /**
- * Firebase Cloud Messaging sender.
+ * Firebase Cloud Messaging & OneSignal sender.
  *
  * Runs on the server (TanStack Start server function).
- * Supports both direct Firebase Admin / Service Account (on Vercel)
+ * Supports OneSignal REST API, direct Firebase Admin / Service Account (on Vercel)
  * and Lovable gateway credentials (in preview).
  */
 import { createServerFn } from "@tanstack/react-start";
@@ -12,6 +12,7 @@ const GATEWAY_URL = "https://connector-gateway.lovable.dev/firebase_messaging";
 
 export interface PushInput {
   tokens: string[];
+  uids?: string[];
   title: string;
   body: string;
   icon?: string;
@@ -32,8 +33,12 @@ function normalize(input: PushInput): PushInput {
         .filter((token) => typeof token === "string" && token.length > 20)
         .slice(0, 400)
     : [];
+  const uids = Array.isArray(input?.uids)
+    ? input.uids.filter((u) => typeof u === "string" && u.length > 0)
+    : [];
   return {
     tokens,
+    uids,
     title: String(input?.title ?? "Fly").slice(0, 120),
     body: String(input?.body ?? "").slice(0, 300),
     icon: String(input?.icon ?? "").slice(0, 500),
@@ -42,6 +47,28 @@ function normalize(input: PushInput): PushInput {
     convId: String(input?.convId ?? "").slice(0, 120),
   };
 }
+
+export const registerOneSignalPlayer = createServerFn({ method: "POST" })
+  .inputValidator((input: { token: string; uid: string }) => input)
+  .handler(async ({ data }) => {
+    const appId = process.env["ONESIGNAL_APP_ID"];
+    if (!appId || !data.token || !data.uid) return { ok: false };
+    try {
+      const res = await fetch("https://onesignal.com/api/v1/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app_id: appId,
+          device_type: 1, // Android
+          identifier: data.token,
+          external_user_id: data.uid,
+        }),
+      });
+      return { ok: res.ok };
+    } catch {
+      return { ok: false };
+    }
+  });
 
 interface ServiceAccount {
   project_id: string;
@@ -118,21 +145,63 @@ async function getGoogleAccessToken(sa: ServiceAccount): Promise<string> {
 export const sendPushNotification = createServerFn({ method: "POST" })
   .inputValidator((input: PushInput) => normalize(input))
   .handler(async ({ data }): Promise<PushResult> => {
-    if (!data.tokens.length) return { sent: 0, invalid: [] };
-
-    const sa = parseServiceAccount(process.env["FIREBASE_SERVICE_ACCOUNT"]);
-    const lovableKey = process.env["LOVABLE_API_KEY"];
-    const connectionKey = process.env["FIREBASE_MESSAGING_API_KEY"];
-
-    if (!sa && (!lovableKey || !connectionKey)) {
-      return { sent: 0, invalid: [], error: "push not configured" };
-    }
-
     let sent = 0;
     const invalid: string[] = [];
 
-    // Direct Google FCM v1 with Service Account (Vercel)
-    if (sa) {
+    // 1. OneSignal Delivery (High priority directly to Android)
+    const osAppId = process.env["ONESIGNAL_APP_ID"];
+    const osKey = process.env["ONESIGNAL_REST_API_KEY"];
+    if (osAppId && osKey) {
+      try {
+        const isCall =
+          data.title.toLowerCase().includes("call") ||
+          (data.tag != null && data.tag.toLowerCase().includes("call"));
+
+        const payload: Record<string, unknown> = {
+          app_id: osAppId,
+          headings: { en: data.title },
+          contents: { en: data.body },
+          data: {
+            title: data.title,
+            body: data.body,
+            icon: data.icon ?? "",
+            link: data.link ?? "/",
+            tag: data.tag ?? "",
+            convId: data.convId ?? "",
+          },
+          android_channel_id: isCall ? "calls" : "messages",
+          priority: 10,
+          android_visibility: 1,
+        };
+
+        if (data.uids && data.uids.length > 0) {
+          payload.include_aliases = { external_id: data.uids };
+          payload.target_channel = "push";
+        }
+
+        const osRes = await fetch("https://onesignal.com/api/v1/notifications", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            Authorization: `Key ${osKey}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (osRes.ok) {
+          sent += 1;
+        } else {
+          const errText = await osRes.text();
+          console.error(`OneSignal send failed [${osRes.status}]: ${errText}`);
+        }
+      } catch (err) {
+        console.error("OneSignal error:", err);
+      }
+    }
+
+    // 2. Direct Google FCM v1 with Service Account (Vercel)
+    const sa = parseServiceAccount(process.env["FIREBASE_SERVICE_ACCOUNT"]);
+    if (sa && data.tokens.length > 0) {
       try {
         const accessToken = await getGoogleAccessToken(sa);
         const fcmUrl = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
@@ -140,9 +209,6 @@ export const sendPushNotification = createServerFn({ method: "POST" })
         await Promise.all(
           data.tokens.map(async (token) => {
             try {
-              // Note: Sending pure data payload with high priority ensures Android
-              // delivers the message directly to FlyFirebaseMessagingService.onMessageReceived()
-              // even when the app is swiped away, killed, or minimized.
               const res = await fetch(fcmUrl, {
                 method: "POST",
                 headers: {
@@ -189,15 +255,15 @@ export const sendPushNotification = createServerFn({ method: "POST" })
             }
           }),
         );
-
-        return { sent, invalid };
       } catch (err) {
         console.error("Failed to authenticate with Google FCM:", err);
       }
     }
 
-    // Fallback: Lovable connector gateway (Preview)
-    if (lovableKey && connectionKey) {
+    // 3. Fallback: Lovable connector gateway (Preview)
+    const lovableKey = process.env["LOVABLE_API_KEY"];
+    const connectionKey = process.env["FIREBASE_MESSAGING_API_KEY"];
+    if (lovableKey && connectionKey && data.tokens.length > 0) {
       const headers = {
         Authorization: `Bearer ${lovableKey}`,
         "X-Connection-Api-Key": connectionKey,
@@ -234,10 +300,7 @@ export const sendPushNotification = createServerFn({ method: "POST" })
                 },
               }),
             });
-            if (res.ok) {
-              sent += 1;
-              return;
-            }
+            if (res.ok) sent += 1;
             if (res.status === 404 || res.status === 400) invalid.push(token);
           } catch (error) {
             console.error("FCM gateway send error", error);
