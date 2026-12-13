@@ -1,18 +1,16 @@
 /**
- * Web push (Firebase Cloud Messaging).
- * Registers a device token for the signed-in user so notifications can be
- * delivered even when the app is closed or the phone is locked.
+ * Web push (Firebase Cloud Messaging & OneSignal).
+ * Registers device tokens and delivers notifications & incoming calls.
  */
 import { arrayRemove, arrayUnion, doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { setPushReachable } from "../components/fly/presence";
-import { sendPushNotification } from "./push.functions";
+import { registerOneSignalPlayer, sendPushNotification } from "./push.functions";
 import {
   initializeOneSignalUser,
   isOneSignalConfigured,
   logoutOneSignal,
   requestOneSignalPermission,
-  sendOneSignalNotification,
 } from "./onesignal";
 import type { NotifyEvent } from "./notificationSettings";
 
@@ -93,6 +91,9 @@ async function registerNativeAndroidToken(uid: string): Promise<boolean> {
       localStorage.setItem("fly.nativeFcmToken", token);
       localStorage.setItem(TOKEN_CACHE_KEY, token);
       setPushReachable(uid, true);
+
+      // Register device directly into OneSignal for this user
+      void registerOneSignalPlayer({ data: { token, uid } }).catch(() => {});
     } catch (e) {
       console.error("Failed to save native FCM token:", e);
     }
@@ -295,7 +296,7 @@ export async function tokensForUsers(uids: string[]): Promise<string[]> {
   return Array.from(new Set(lists.flat().filter(Boolean)));
 }
 
-/** Best-effort push to a set of users. */
+/** Best-effort push to a set of users. Sends via both OneSignal & Firebase FCM. */
 export async function pushToUsers(input: {
   uids: string[];
   title: string;
@@ -307,23 +308,11 @@ export async function pushToUsers(input: {
   event?: NotifyEvent;
 }) {
   try {
-    if (isOneSignalConfigured()) {
-      const result = await sendOneSignalNotification({
-        externalIds: input.uids,
-        title: input.title,
-        body: input.body,
-        ...(input.icon !== undefined ? { icon: input.icon } : {}),
-        ...(input.link !== undefined ? { link: input.link } : {}),
-        ...(input.tag !== undefined ? { tag: input.tag } : {}),
-      });
-      if (result.ok) return;
-    }
-
     const tokens = await tokensForUsers(input.uids);
-    if (!tokens.length) return;
     const result = await sendPushNotification({
       data: {
         tokens,
+        uids: input.uids,
         title: input.title,
         body: input.body,
         icon: input.icon ?? "",
