@@ -79,7 +79,14 @@ interface ServiceAccount {
 function parseServiceAccount(raw: string | undefined): ServiceAccount | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw.trim());
+    let text = raw.trim();
+    if (!text.startsWith("{")) {
+      try {
+        const decoded = Buffer.from(text, "base64").toString("utf-8");
+        if (decoded.startsWith("{")) text = decoded;
+      } catch {}
+    }
+    const parsed = JSON.parse(text);
     if (parsed.project_id && parsed.client_email && parsed.private_key) {
       return {
         project_id: String(parsed.project_id),
@@ -164,6 +171,7 @@ export const sendPushNotification = createServerFn({ method: "POST" })
           data: {
             title: data.title,
             body: data.body,
+            alert: data.body,
             icon: data.icon ?? "",
             link: data.link ?? "/",
             tag: data.tag ?? "",
@@ -175,8 +183,8 @@ export const sendPushNotification = createServerFn({ method: "POST" })
         };
 
         if (data.uids && data.uids.length > 0) {
-          payload.include_aliases = { external_id: data.uids };
-          payload.target_channel = "push";
+          payload.include_external_user_ids = data.uids;
+          payload.channel_for_external_user_ids = "push";
         }
 
         const osRes = await fetch("https://onesignal.com/api/v1/notifications", {
