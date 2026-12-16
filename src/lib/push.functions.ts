@@ -182,11 +182,11 @@ export const sendPushNotification = createServerFn({ method: "POST" })
           android_visibility: 1,
         };
 
-        if (data.uids && data.uids.length > 0) {
-          payload.include_external_user_ids = data.uids;
-          payload.channel_for_external_user_ids = "push";
+                if (data.uids && data.uids.length > 0) {
+          payload.include_aliases = { external_id: data.uids };
+          payload.target_channel = "push";
         }
-
+        
         const osRes = await fetch("https://onesignal.com/api/v1/notifications", {
           method: "POST",
           headers: {
