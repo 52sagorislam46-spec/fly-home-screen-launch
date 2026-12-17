@@ -104,16 +104,34 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
-            .setAutoCancel(!isCall)
+            .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(pendingIntent)
             .setSound(defaultSound)
             .setVibrate(new long[]{0, 500, 250, 500});
 
         if (isCall) {
+            // Decline বাটন - রিং বন্ধ করে নোটিফিকেশন ডিসমিস করবে
+            Intent declineIntent = new Intent(this, CallActionReceiver.class);
+            declineIntent.setAction(CallActionReceiver.ACTION_DECLINE_CALL);
+            declineIntent.putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, notificationId);
+            PendingIntent declinePendingIntent = PendingIntent.getBroadcast(this, notificationId + 1, declineIntent, flags);
+
+            // Accept বাটন - কল রিসিভ করে অ্যাপে নিয়ে যাবে
+            Intent acceptIntent = new Intent(this, MainActivity.class);
+            acceptIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            acceptIntent.putExtra("call_action", "accept");
+            if (data != null) {
+                for (Map.Entry<String, String> entry : data.entrySet()) {
+                    acceptIntent.putExtra(entry.getKey(), entry.getValue());
+                }
+            }
+            PendingIntent acceptPendingIntent = PendingIntent.getActivity(this, notificationId + 2, acceptIntent, flags);
+
             builder.setCategory(NotificationCompat.CATEGORY_CALL)
-                   .setOngoing(true)
-                   .setFullScreenIntent(pendingIntent, true);
+                   .setFullScreenIntent(pendingIntent, true)
+                   .addAction(R.mipmap.ic_launcher, "Decline", declinePendingIntent)
+                   .addAction(R.mipmap.ic_launcher, "Accept", acceptPendingIntent);
         }
 
         manager.notify(notificationId, builder.build());
