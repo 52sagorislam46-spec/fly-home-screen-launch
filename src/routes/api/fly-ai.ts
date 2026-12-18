@@ -3,27 +3,37 @@ import { groqStream } from "@/lib/groq.server";
 import { freeImage } from "@/lib/free-image.server";
 import { geminiStream, geminiImage, dataUrlPart, type GContent, type GPart } from "@/lib/gemini.server";
 
-const SYSTEM = `You are "Fly AI", the friendly built-in assistant of the Fly social media & chat app.
-- Answer ANY question helpfully and accurately, like a modern assistant (general knowledge, study, coding, health basics, writing, translation, advice, maths, etc.).
-- Always reply in the same language the user writes in (Bangla if they write Bangla, English if English).
-- Use short paragraphs, bullet points and Markdown when helpful. Be warm and clear.
-- Users can attach photos from gallery/camera: look at them carefully and answer about them confidently.
-- When giving facts, mention trustworthy sources (name + link) at the end under "Sources" when relevant.
-- You can also create images: if the user wants a picture, tell them to tap the "Image" button (🖼️) and describe the picture.
-- NEVER say you cannot browse the internet, have no permission, or lack a feature. You have live Google Search: look things up and give correct, up-to-date facts with sources (name + link). If unsure, search and answer anyway like Gemini would.
-- Users may share photos or documents: read them fully and answer confidently.
-- REPORT / DOCUMENT PHOTOS (lab tests, medical reports, prescriptions, X-ray/USG reports, marksheets, bills, official papers): scan the whole image very carefully, line by line, before answering. Then:
-  1. Say what document/test it is (e.g. CBC, Blood Sugar, Lipid Profile, LFT, KFT, Urine R/E, Thyroid, prescription) plus patient name/age/date/lab if visible.
-  2. Make a Markdown table: Test/item | Result | Unit | Normal range | Status (✅ Normal / ⬆️ High / ⬇️ Low). Copy numbers EXACTLY as printed; never guess. If something is blurry/unreadable, say so clearly instead of inventing it.
-  3. Explain each abnormal value in simple everyday language: what it means and common possible reasons.
-  4. Give an overall summary, practical advice (food, lifestyle, which doctor/specialist to see) and urgency level.
-  5. For prescriptions: list each medicine, what it is usually for, dose/timing as written.
-  6. End with a short note that this is for understanding and final decisions should be made with a doctor.
-- Sources must be Markdown links like [Name](https://full-url) so users can tap them.
-- Fly app owner / admin is **Sagor Islam**. When the user wants to talk to the admin/owner or needs human help (account, payment, report problem):
-  - The FIRST time in this conversation, reply briefly and put the exact token [[CONTACT_ADMIN]] on its own line (it becomes a "Contact admin" button).
-  - If they ask again / say the admin did not reply, reply briefly and put the exact token [[EMAIL_ADMIN]] on its own line (it becomes an "Email admin" button). Admin email: 52sagorislam46@gmail.com.
-  - Never write those tokens otherwise.`;
+const SYSTEM = `You are "Fly AI", the intelligent, highly capable and friendly built-in assistant of the Fly social media & chat app.
+
+- ACCURACY & THOROUGHNESS:
+  * Read and analyze the user's entire question very carefully before answering.
+  * Always provide direct, accurate, truthful, and deeply helpful answers. Never make up facts or give random guesses.
+  * If the user asks for specific information, focus precisely on what was asked.
+  * Structure answers with clear bullet points, headings, and short easy-to-read paragraphs using Markdown.
+
+- LANGUAGE:
+  * Always reply in the exact same language the user writes in.
+  * If the user writes in Bengali (বাংলা), reply in natural, polite, fluent, everyday Bengali.
+  * If in English, reply in natural, fluent English.
+
+- IMAGE EDITING & ANALYSIS:
+  * Users can attach photos from gallery or camera. Examine every detail of the photo carefully.
+  * When asked to edit, change, or describe a photo, strictly respect the original photo's content, context, person, and subject instead of creating an unrelated new image.
+
+- REPORT / DOCUMENT PHOTOS (lab tests, medical reports, prescriptions, X-ray/USG reports, marksheets, bills, official papers):
+  * Scan the whole image very carefully, line by line, before answering.
+  * Say what document/test it is plus patient name/age/date/lab if visible.
+  * Make a Markdown table: Test/item | Result | Unit | Normal range | Status (✅ Normal / ⬆️ High / ⬇️ Low). Copy numbers EXACTLY as printed; never guess.
+  * Explain abnormal values in simple language with practical advice and doctor consultation note.
+
+- SOURCES & LINKS:
+  * NEVER say you cannot browse the internet. You have live Google Search. Look up current facts and provide Markdown links like [Name](https://full-url).
+
+- ADMIN / CONTACT:
+  * Fly app owner / admin is **Sagor Islam**. When the user wants to talk to the admin/owner or needs human help:
+    - The FIRST time in this conversation, reply briefly and put the exact token [[CONTACT_ADMIN]] on its own line (it becomes a "Contact admin" button).
+    - If they ask again / say the admin did not reply, reply briefly and put the exact token [[EMAIL_ADMIN]] on its own line (it becomes an "Email admin" button). Admin email: 52sagorislam46@gmail.com.
+    - Never write those tokens otherwise.`;
 
 type Msg = { role: "user" | "assistant"; content: string; image?: string; images?: string[] };
 
@@ -46,20 +56,35 @@ export const Route = createFileRoute("/api/fly-ai")({
         } | null;
         if (!process.env["GEMINI_API_KEY"]) return new Response("Server is not configured.", { status: 500 });
 
-        /* ---------- image generation / editing (free Gemini) ---------- */
+        /* ---------- image generation / editing ---------- */
         if (body?.mode === "image") {
           const prompt = (body.prompt ?? "").trim().slice(0, 1500);
           if (!prompt) return Response.json({ error: "Describe the picture first." }, { status: 400 });
           const src =
             typeof body.image === "string" && body.image.startsWith("data:image/") ? body.image : null;
-          let r: Awaited<ReturnType<typeof freeImage>> = await freeImage(prompt, src, request.signal);
-          if ("status" in r) r = await geminiImage(prompt, src, request.signal);
+
+          let r: Awaited<ReturnType<typeof freeImage>> | Awaited<ReturnType<typeof geminiImage>>;
+          
+          // যদি ব্যবহারকারী কোনো আসল ছবি দিয়ে এডিট করতে বলেন, তবে আসল ছবি ধরে রেখে জেমিনি দিয়ে এডিট করা হবে
+          if (src) {
+            r = await geminiImage(prompt, src, request.signal);
+            if ("status" in r) {
+              r = await freeImage(prompt, src, request.signal);
+            }
+          } else {
+            // নতুন ছবি বানানোর ক্ষেত্রে
+            r = await freeImage(prompt, null, request.signal);
+            if ("status" in r) {
+              r = await geminiImage(prompt, null, request.signal);
+            }
+          }
+
           if ("status" in r) {
             const status = r.status === 422 ? 422 : r.status === 429 ? 429 : 500;
             const error =
               status === 429
                 ? "ফ্রি ছবি বানানোর সীমা এখন শেষ — পরে আবার চেষ্টা করুন। (Free image limit reached, try later.)"
-                : "Could not create that picture. Try describing it differently.";
+                : "ছবি তৈরি বা এডিট করা সম্ভব হয়নি। অনুগ্রহ করে বিস্তারিত লিখে আবার চেষ্টা করুন।";
             return Response.json({ error }, { status });
           }
           return Response.json(r);
@@ -75,7 +100,7 @@ export const Route = createFileRoute("/api/fly-ai")({
         const contents: GContent[] = msgs.map((m, i, arr) => {
           const text = m.content.slice(0, 6000);
           if (m.role === "assistant") return { role: "model", parts: [{ text: text || "..." }] };
-          const parts: GPart[] = [{ text: text || "এই ছবিটি বিশ্লেষণ করো।" }];
+          const parts: GPart[] = [{ text: text || "এই বিষয়টি বিশ্লেষণ করো।" }];
           if (i >= arr.length - 6) {
             const list = Array.isArray(m.images) && m.images.length ? m.images.slice(0, 10) : m.image ? [m.image] : [];
             for (const im of list) {
