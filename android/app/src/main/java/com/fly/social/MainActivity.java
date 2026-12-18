@@ -4,10 +4,13 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -52,6 +55,7 @@ public class MainActivity extends BridgeActivity {
         createNotificationChannels();
         setupNativeBridge();
         fetchFcmToken();
+        configureOfflineCache();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -63,6 +67,34 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                NetworkInfo netInfo = cm.getActiveNetworkInfo();
+                return netInfo != null && netInfo.isConnected();
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void configureOfflineCache() {
+        try {
+            if (bridge != null && bridge.getWebView() != null) {
+                WebSettings settings = bridge.getWebView().getSettings();
+                settings.setDomStorageEnabled(true);
+                settings.setDatabaseEnabled(true);
+                
+                // If offline, tell WebView to load from disk cache instead of throwing network error
+                if (isNetworkAvailable()) {
+                    settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+                } else {
+                    settings.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     private void setupNativeBridge() {
@@ -127,6 +159,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        configureOfflineCache();
         if (fcmToken != null && !fcmToken.isEmpty()) {
             pushTokenToWebView(fcmToken);
         } else {
