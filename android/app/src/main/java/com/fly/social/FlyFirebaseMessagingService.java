@@ -12,6 +12,8 @@ import android.net.Uri;
 import android.os.Build;
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
+import androidx.core.graphics.drawable.IconCompat;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
@@ -132,6 +134,36 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
                    .setFullScreenIntent(pendingIntent, true)
                    .addAction(R.mipmap.ic_launcher, "Decline", declinePendingIntent)
                    .addAction(R.mipmap.ic_launcher, "Accept", acceptPendingIntent);
+        } else {
+            // চ্যাট বাবল (Chat Bubble) সাপোর্ট
+            try {
+                Intent bubbleIntent = new Intent(this, MainActivity.class);
+                bubbleIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                if (data != null) {
+                    for (Map.Entry<String, String> entry : data.entrySet()) {
+                        bubbleIntent.putExtra(entry.getKey(), entry.getValue());
+                    }
+                }
+                PendingIntent bubblePendingIntent = PendingIntent.getActivity(this, notificationId + 3, bubbleIntent, flags);
+
+                IconCompat bubbleIcon = IconCompat.createWithResource(this, R.mipmap.ic_launcher);
+
+                NotificationCompat.BubbleMetadata bubbleMetadata =
+                    new NotificationCompat.BubbleMetadata.Builder(bubblePendingIntent, bubbleIcon)
+                        .setDesiredHeight(600)
+                        .setAutoExpandBubble(false)
+                        .setSuppressNotification(false)
+                        .build();
+
+                Person sender = new Person.Builder()
+                    .setName(title)
+                    .build();
+
+                builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                       .setStyle(new NotificationCompat.MessagingStyle(sender)
+                           .addMessage(body, System.currentTimeMillis(), sender))
+                       .setBubbleMetadata(bubbleMetadata);
+            } catch (Exception ignored) {}
         }
 
         manager.notify(notificationId, builder.build());
