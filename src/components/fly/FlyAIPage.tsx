@@ -53,27 +53,62 @@ export function FlyAIPage({
   const storeKey = aiHistoryKey(user?.uid);
   const [items, setItems] = useState<Item[]>([{ role: "assistant", content: AI_WELCOME }]);
   const [loaded, setLoaded] = useState(false);
+
+  // নিরাপদভাবে চ্যাট হিস্টোরি সেভ করার ফাংশন (মেমরি কোটা ফুল না করে)
+  const saveHistory = (key: string, currentItems: Item[]) => {
+    try {
+      if (!currentItems || currentItems.length === 0) return;
+      const valid = currentItems.filter((m) => m.role !== "error");
+      if (valid.length <= 1 && valid[0]?.content === AI_WELCOME) return;
+
+      try {
+        localStorage.setItem(key, JSON.stringify(valid));
+      } catch {
+        // মেমরির লিমিট পার হলে বড় ছবিগুলো বাদ দিয়ে টেক্সট নিরাপদ রাখা
+        const stripped = valid.map((m) => {
+          if ("image" in m || "images" in m) {
+            const copy = { ...m };
+            delete (copy as any).image;
+            delete (copy as any).images;
+            return copy;
+          }
+          return m;
+        });
+        localStorage.setItem(key, JSON.stringify(stripped));
+      }
+      window.dispatchEvent(new Event("storage"));
+    } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storeKey);
       const saved = raw ? (JSON.parse(raw) as Item[]) : null;
-      if (Array.isArray(saved) && saved.length) setItems(saved);
+      if (Array.isArray(saved) && saved.length > 0) setItems(saved);
     } catch { /* ignore */ }
     setLoaded(true);
   }, [storeKey]);
+
   useEffect(() => {
-    if (!loaded || busy) return;
-    try { localStorage.setItem(storeKey, JSON.stringify(items)); }
-    catch {
-      try { localStorage.setItem(storeKey, JSON.stringify(items.map((m) => ("image" in m ? { ...m, image: undefined, images: undefined } : m)))); } catch { /* full */ }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, loaded]);
+    if (!loaded) return;
+    saveHistory(storeKey, items);
+  }, [items, loaded, storeKey]);
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  useEffect(() => {
+    return () => {
+      saveHistory(storeKey, itemsRef.current);
+    };
+  }, [storeKey]);
+
   const clearChat = () => {
     if (!window.confirm("পুরো Fly AI চ্যাট হিস্টোরি মুছে ফেলবেন?")) return;
     localStorage.removeItem(storeKey);
     setItems([{ role: "assistant", content: AI_WELCOME }]);
+    window.dispatchEvent(new Event("storage"));
   };
+
   const [text, setText] = useState("");
   const [imageMode, setImageMode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -150,63 +185,66 @@ export function FlyAIPage({
       fd.append("file", f, f.name || "audio.webm");
       const res = await fetch("/api/stt", { method: "POST", body: fd });
       const d = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
-      if (!res.ok || !d.text) throw new Error(d.error ?? "অডিওতে কোনো কথা পাওয়া যায়নি");
-      setText((t) => (t ? t + " " : "") + d.text);
-      flash("অডিও থেকে লেখা তৈরি হয়েছে");
-    } catch (e) { flash(e instanceof Error ? e.message : "লেখা বানানো যায়নি"); }
-    finally { setSttBusy(false); }
-  };
-
-  const onPick = async (files?: FileList | File[] | null) => {
-    const list = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
-    if (!list.length) return;
-    const room = 10 - attaches.length;
-    if (room <= 0) { flash("সর্বোচ্চ ১০টি ছবি দেওয়া যাবে"); return; }
-    if (list.length > room) flash("সর্বোচ্চ ১০টি ছবি দেওয়া যাবে");
-    try {
-      const out = await Promise.all(list.slice(0, room).map((f) => compressImage(f)));
-      setAttaches((p) => [...p, ...out].slice(0, 10));
-      setImageMode(false);
-    } catch { flash("ছবিটি খোলা যায়নি"); }
+      if (!res.ok || !d.text) throw new Error(d.error ?? "অডিও লেখা সম্ভব হয়নি");
+      setText((p) => (p ? `${p} ${d.text}` : d.text!).trim());
+      flash("অডিও থেকে লেখা যুক্ত হয়েছে");
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "অডিও বোঝা যায়নি");
+    } finally {
+      setSttBusy(false);
+      if (audRef.current) audRef.current.value = "";
+    }
   };
 
   const toggleVoice = () => {
-    if (listening) { recRef.current?.stop(); return; }
-    const W = window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
-    const SR = W.SpeechRecognition ?? W.webkitSpeechRecognition;
-    if (!SR) { flash("এই ডিভাইসে ভয়েস সাপোর্ট নেই"); return; }
-    const r = new SR();
-    r.lang = /[\u0980-\u09FF]/.test(text) || navigator.language.startsWith("bn") ? "bn-BD" : "bn-BD";
-    r.interimResults = true;
-    r.continuous = false;
-    const base = text ? text + " " : "";
-    let heard = false;
-    r.onresult = (e: any) => {
-      let t = "";
-      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-      if (t.trim()) heard = true;
-      setText(base + t);
-    };
-    r.onend = () => { setListening(false); if (heard) setVoiceSend(true); };
-    r.onerror = (ev: any) => {
+    if (listening) {
+      recRef.current?.stop();
+      return;
+    }
+    const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      flash("ভয়েস টাইপিং এই ডিভাইসে সমর্থিত নয়");
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = "bn-BD";
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.onstart = () => setListening(true);
+      rec.onresult = (e: any) => {
+        const transcript = e.results?.[0]?.[0]?.transcript;
+        if (transcript) {
+          setText((p) => (p ? `${p} ${transcript}` : transcript));
+          setVoiceSend(true);
+        }
+      };
+      rec.onerror = () => setListening(false);
+      rec.onend = () => setListening(false);
+      recRef.current = { stop: () => rec.stop() };
+      rec.start();
+    } catch {
       setListening(false);
-      if (ev?.error === "no-speech") flash("কোনো কথা শোনা যায়নি, আবার বলুন");
-      else if (ev?.error !== "aborted") flash("মাইক্রোফোন চালু করা যায়নি — অনুমতি দিন");
-    };
-    recRef.current = r;
-    setListening(true);
-    try { r.start(); } catch { setListening(false); flash("মাইক্রোফোন চালু করা যায়নি"); }
+      flash("মাইক্রোফোন চালু করা যায়নি");
+    }
   };
 
-  const copyMsg = async (i: number) => {
-    const m = items[i];
-    try { await navigator.clipboard.writeText(m?.content ?? ""); flash("কপি হয়েছে"); } catch { flash("কপি করা যায়নি"); }
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    const read = await Promise.all(files.slice(0, 10).map((f) => compressImage(f).catch(() => null)));
+    const good = read.filter((x): x is string => !!x);
+    if (!good.length) { flash("ছবি প্রসেস করা যায়নি"); return; }
+    setAttaches((p) => [...p, ...good].slice(0, 10));
+    e.target.value = "";
+  };
+
+  const copyMsg = (content: string) => {
+    void navigator.clipboard.writeText(content);
+    flash("কপি হয়েছে");
     setMenu(null);
   };
-  const deleteMsg = (i: number) => {
-    setItems((p) => p.filter((_, j) => j !== i));
-    setMenu(null);
-  };
+
   const editMsg = (i: number) => {
     const m = items[i];
     if (!m || m.role !== "user") return;
@@ -222,11 +260,16 @@ export function FlyAIPage({
   backRef.current = onBack;
   useEffect(() => {
     window.history.pushState({ flyAi: true }, "");
-    const onPop = () => backRef.current();
+    const onPop = () => {
+      saveHistory(storeKey, itemsRef.current);
+      backRef.current();
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [storeKey]);
+
   const goBack = () => {
+    saveHistory(storeKey, itemsRef.current);
     if (window.history.state?.flyAi) window.history.back();
     else onBack();
   };
@@ -270,6 +313,8 @@ export function FlyAIPage({
     abortRef.current = ctrl;
     const history: Item[] = [...items, img ? { role: "user" as const, content: q, image: img, ...(imgs.length > 1 ? { images: imgs } : {}) } : { role: "user" as const, content: q }];
     setItems(history);
+    saveHistory(storeKey, history);
+
     const serious = /(hack|হ্যাক|scam|প্রতারণা|টাকা (চুরি|হারিয়ে)|payment|পেমেন্ট|threat|হুমকি|blackmail|ব্ল্যাকমেইল|আত্মহত্যা|suicide|harass|হয়রানি|জরুরি|urgent|report|রিপোর্ট)/i.test(q);
     if (user && (img || serious)) {
       void findAdmin().then(async (admin) => {
@@ -297,7 +342,9 @@ export function FlyAIPage({
         const data = (await res.json().catch(() => ({}))) as { image?: string; text?: string; error?: string };
         const outImg = data.image;
         if (!res.ok || !outImg) throw new Error(data.error ?? "Could not create the image.");
-        setItems((p) => [...p, { role: "assistant", content: data.text ?? "", image: outImg }]);
+        const nextImgItems: Item[] = [...history, { role: "assistant", content: data.text ?? "", image: outImg }];
+        setItems(nextImgItems);
+        saveHistory(storeKey, nextImgItems);
         return;
       }
       const res = await fetch("/api/fly-ai", {
@@ -327,6 +374,8 @@ export function FlyAIPage({
           return next;
         });
       }
+      const nextFinal: Item[] = [...history, { role: "assistant", content: acc }];
+      saveHistory(storeKey, nextFinal);
     } catch (e) {
       if ((e as { name?: string })?.name === "AbortError") return;
       setItems((p) => [...p, { role: "error", content: e instanceof Error ? e.message : "Something went wrong." }]);
@@ -338,149 +387,213 @@ export function FlyAIPage({
 
   return (
     <div className="fixed inset-0 z-50 mx-auto w-full max-w-md flex flex-col h-[100dvh] overflow-hidden bg-[#131314] text-[#e3e3e3]">
-      <header className="flex items-center gap-3 px-4 h-14 border-b border-white/10 bg-[#131314]">
-        <button type="button" onClick={goBack} aria-label="Back" className="-ml-2 w-10 h-10 flex items-center justify-center rounded-full text-gray-300 active:bg-white/10">
-          <ArrowLeft size={22} />
-        </button>
-        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-sky-500 to-indigo-500 text-white flex items-center justify-center">
-          <Bot size={20} />
+      {/* Header */}
+      <header className="flex items-center justify-between px-3 py-2.5 border-b border-white/10 shrink-0 bg-[#131314]/90 backdrop-blur">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label="Back"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-gray-300 hover:text-white hover:bg-white/10 active:scale-95"
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-white shadow-sm">
+            <Bot size={18} />
+          </div>
+          <div>
+            <p className="font-semibold text-white leading-tight">Fly AI</p>
+            <p className="text-[11px] text-sky-400 leading-none">Smart Assistant</p>
+          </div>
         </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-white leading-tight">Fly AI</p>
-          <p className="text-xs text-gray-400">Ask anything · Create images</p>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={clearChat}
+            aria-label="Clear chat"
+            title="Clear chat"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-gray-400 hover:text-red-400 hover:bg-white/10"
+          >
+            <Trash2 size={18} />
+          </button>
         </div>
-        <button onClick={clearChat} aria-label="চ্যাট মুছুন" title="চ্যাট হিস্টোরি মুছুন" className="w-9 h-9 rounded-full bg-white/5 text-gray-400 flex items-center justify-center">
-          <Trash2 size={17} />
-        </button>
       </header>
 
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-3">
-        {items.map((m, i) => (
-          <div key={i} className={`relative flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-            <div
-              // Long-press must stay free for the phone's own drag-to-select + Copy.
-              style={{ WebkitUserSelect: "text", userSelect: "text", WebkitTouchCallout: "default" } as Record<string, string>}
-              className={`select-text max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
-                m.role === "user"
-                  ? "bg-[#2f3033] text-white rounded-br-md whitespace-pre-wrap"
-                  : m.role === "error"
-                    ? "bg-red-950/60 text-red-300"
-                    : "bg-transparent text-[#e3e3e3] rounded-bl-md px-1"
-              }`}
-            >
-              {m.role === "assistant" ? (
-                <>
-                  {m.image && (
-                    <button type="button" onClick={() => setViewImg(m.image!)} className="block w-full cursor-zoom-in" aria-label="ছবি বড় করে দেখুন">
-                      <img src={m.image} alt="AI generated" className="rounded-xl mb-2 w-full" />
-                    </button>
-                  )}
-                  {m.content ? (
-                    <div className="prose prose-sm prose-invert max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}
-                        components={{
-                          a: ({ href, children }) => (
-                            <a href={href} target="_blank" rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-sky-400 underline break-all font-medium">
-                              {children} ↗
-                            </a>
-                          ),
-                        }}
-                      >{m.content.replace(/\[\[(CONTACT_ADMIN|EMAIL_ADMIN)\]\]/g, "")}</ReactMarkdown>
-                      {m.content.includes("[[CONTACT_ADMIN]]") && (
-                        <button type="button" onClick={() => void contactAdmin()} disabled={adminBusy}
-                          className="not-prose mt-2 flex items-center gap-1.5 px-3 py-2 rounded-full bg-sky-500 text-white text-xs font-semibold disabled:opacity-60">
-                          {adminBusy ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />} Contact admin
-                        </button>
-                      )}
-                      {m.content.includes("[[EMAIL_ADMIN]]") && (
-                        <a href={`mailto:${ADMIN_EMAIL}`}
-                          className="not-prose mt-2 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-indigo-500 text-white text-xs font-semibold no-underline">
-                          <Mail size={14} /> অ্যাডমিনকে ইমেইল করুন
-                        </a>
-                      )}
-                    </div>
-                  ) : !m.image ? (
-                    <Loader2 size={16} className="animate-spin text-gray-400" />
-                  ) : null}
-                </>
-              ) : m.role === "user" ? (
-                <>
-                  {m.images && m.images.length > 1 ? (
-                    <div className="grid grid-cols-3 gap-1 mb-2">
-                      {m.images.map((im, k) => (
-                        <button key={k} type="button" onClick={() => setViewImg(im)} className="block cursor-zoom-in" aria-label="ছবি বড় করে দেখুন">
-                          <img src={im} alt={`Uploaded ${k + 1}`} className="rounded-lg w-full aspect-square object-cover" />
-                        </button>
-                      ))}
-                    </div>
-                  ) : m.image && (
-                    <button type="button" onClick={() => setViewImg(m.image!)} className="block w-full cursor-zoom-in" aria-label="ছবি বড় করে দেখুন">
-                      <img src={m.image} alt="Uploaded" className="rounded-xl mb-2 w-full h-auto object-contain" />
-                    </button>
-                  )}
+      {/* Messages list */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        {items.map((m, i) => {
+          if (m.role === "error") {
+            return (
+              <div key={i} className="flex justify-center">
+                <p className="text-xs bg-red-900/40 text-red-200 border border-red-500/30 px-3 py-1.5 rounded-full max-w-[90%] text-center">
                   {m.content}
-                </>
-              ) : (
-                m.content
-              )}
-            </div>
-            {i > 0 && m.role !== "error" && (
-              <div className={`mt-1 flex gap-1 text-gray-500 ${menu === i ? "" : "opacity-70"}`}>
-                <button type="button" onClick={() => void copyMsg(i)} aria-label="Copy" className="p-1 hover:text-gray-200"><Copy size={14} /></button>
-                {m.role === "user" && !busy && (
-                  <button type="button" onClick={() => editMsg(i)} aria-label="Edit" className="p-1 hover:text-gray-200"><Pencil size={14} /></button>
-                )}
-                {m.role === "assistant" && m.content && !(busy && i === items.length - 1) && (
-                  <>
-                    <button type="button" onClick={() => void speakMsg(i)} aria-label="শুনুন" title="শুনুন" className={`p-1 hover:text-gray-200 ${playing === i ? "text-sky-400" : ""}`}>
-                      {voiceBusy === i ? <Loader2 size={14} className="animate-spin" /> : playing === i ? <Square size={14} /> : <Volume2 size={14} />}
-                    </button>
-                    <button type="button" onClick={() => void downloadVoice(i)} aria-label="ভয়েস ডাউনলোড" title="ভয়েস ডাউনলোড" className="p-1 hover:text-gray-200"><Download size={14} /></button>
-                  </>
-                )}
-                <button type="button" onClick={() => deleteMsg(i)} aria-label="Delete / Unsend" className="p-1 hover:text-red-600"><Trash2 size={14} /></button>
+                </p>
               </div>
-            )}
-          </div>
-        ))}
-        {busy && imageMode && (
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <Loader2 size={14} className="animate-spin" /> Creating your image…
+            );
+          }
+          const isUser = m.role === "user";
+          return (
+            <div key={i} className={`flex ${isUser ? "justify-end" : "justify-start"} items-end gap-2 group relative`}>
+              {!isUser && (
+                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-white text-xs shrink-0 mb-1">
+                  <Bot size={15} />
+                </div>
+              )}
+              <div
+                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                  isUser
+                    ? "bg-gradient-to-br from-sky-500 to-indigo-600 text-white rounded-br-xs"
+                    : "bg-[#1e1f20] text-[#e3e3e3] rounded-bl-xs border border-white/5"
+                }`}
+              >
+                {/* Attached image preview */}
+                {m.images && m.images.length > 1 ? (
+                  <div className="grid grid-cols-2 gap-1.5 mb-2">
+                    {m.images.map((im, idx) => (
+                      <button key={idx} type="button" onClick={() => setViewImg(im)} className="rounded-xl overflow-hidden block">
+                        <img src={im} alt="Attached" className="w-full h-24 object-cover hover:opacity-90" />
+                      </button>
+                    ))}
+                  </div>
+                ) : m.image ? (
+                  <div className="mb-2 rounded-xl overflow-hidden">
+                    <button type="button" onClick={() => setViewImg(m.image!)} className="block w-full">
+                      <img src={m.image} alt="Attached" className="max-h-60 w-full object-cover hover:opacity-90" />
+                    </button>
+                    {!isUser && (
+                      <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-gray-400">
+                        <span>Fly AI-এর তৈরি ছবি</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void saveMedia(m.image!, `fly-ai-${Date.now()}.png`);
+                            flash("ছবি সেভ করা হয়েছে");
+                          }}
+                          className="flex items-center gap-1 text-sky-400 hover:underline"
+                        >
+                          <Download size={12} /> ডাউনলোড
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                {/* Markdown content */}
+                {m.content.includes("[[CONTACT_ADMIN]]") || m.content.includes("[[EMAIL_ADMIN]]") ? (
+                  <div className="space-y-2">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {m.content.replace(/\[\[(CONTACT|EMAIL)_ADMIN\]\]/g, "").trim()}
+                    </ReactMarkdown>
+                    {m.content.includes("[[CONTACT_ADMIN]]") && (
+                      <button
+                        type="button"
+                        disabled={adminBusy}
+                        onClick={contactAdmin}
+                        className="w-full mt-2 py-2 px-3 rounded-xl bg-sky-500 text-white font-medium flex items-center justify-center gap-2 text-xs shadow hover:bg-sky-600 disabled:opacity-50"
+                      >
+                        {adminBusy ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />}
+                        অ্যাডমিনের সাথে চ্যাট করুন
+                      </button>
+                    )}
+                    {m.content.includes("[[EMAIL_ADMIN]]") && (
+                      <a
+                        href={`mailto:${ADMIN_EMAIL}`}
+                        className="w-full mt-2 py-2 px-3 rounded-xl bg-indigo-500 text-white font-medium flex items-center justify-center gap-2 text-xs shadow hover:bg-indigo-600 block text-center"
+                      >
+                        <Mail size={14} /> অ্যাডমিনকে ইমেইল পাঠান
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <div className="prose prose-invert prose-sm max-w-none break-words">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                  </div>
+                )}
+
+                {/* Actions: Copy, Speak, Download Voice */}
+                <div className="flex items-center justify-end gap-2 mt-1.5 pt-1 border-t border-white/5 text-gray-400 text-xs">
+                  <button type="button" onClick={() => copyMsg(m.content)} title="Copy" className="hover:text-white">
+                    <Copy size={13} />
+                  </button>
+                  {!isUser && m.content && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => speakMsg(i)}
+                        title="Play voice"
+                        className={`hover:text-white ${playing === i ? "text-sky-400" : ""}`}
+                      >
+                        {voiceBusy === i ? <Loader2 size={13} className="animate-spin" /> : <Volume2 size={13} />}
+                      </button>
+                      <button type="button" onClick={() => downloadVoice(i)} title="Download voice" className="hover:text-white">
+                        <Download size={13} />
+                      </button>
+                    </>
+                  )}
+                  {isUser && (
+                    <button type="button" onClick={() => editMsg(i)} title="Edit" className="hover:text-white">
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {busy && (
+          <div className="flex justify-start items-center gap-2 text-gray-400 text-xs py-1">
+            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center text-white text-xs shrink-0">
+              <Bot size={15} />
+            </div>
+            <span className="flex items-center gap-1.5">
+              <Loader2 size={14} className="animate-spin text-sky-400" />
+              Fly AI লিখছে…
+            </span>
           </div>
         )}
       </div>
 
+      {/* Toast popup */}
       {toast && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-24 px-3 py-1.5 rounded-full bg-gray-900 text-white text-xs z-20">{toast}</div>
-      )}
-      {attach && (
-        <div className="px-3 pt-2 border-t border-white/10 bg-[#131314] flex items-center gap-2">
-          <div className="flex gap-2 overflow-x-auto pt-1.5 pr-1">
-            {attaches.map((a, k) => (
-              <div key={k} className="relative shrink-0">
-                <img src={a} alt={`Attachment ${k + 1}`} className="w-16 h-16 rounded-xl object-cover" />
-                <button type="button" onClick={() => setAttaches((p) => p.filter((_, j) => j !== k))} aria-label="Remove photo" className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-900 text-white flex items-center justify-center"><X size={12} /></button>
-              </div>
-            ))}
-          </div>
-          <span className="text-xs text-gray-400 shrink-0">{attaches.length}/10</span>
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-black/80 text-white text-xs px-3 py-1.5 rounded-full z-50 shadow-lg border border-white/10 pointer-events-none">
+          {toast}
         </div>
       )}
-      <input ref={galRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void onPick(e.target.files); e.target.value = ""; }} />
-      <input ref={audRef} type="file" accept="audio/*,video/*" hidden onChange={(e) => { void onAudio(e.target.files?.[0]); e.target.value = ""; }} />
-      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void onPick(e.target.files); e.target.value = ""; }} />
+
+      {/* Attach preview bar */}
+      {attaches.length > 0 && (
+        <div className="flex items-center gap-2 px-3 py-2 bg-[#1e1f20] border-t border-white/10 overflow-x-auto">
+          {attaches.map((a, idx) => (
+            <div key={idx} className="relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-white/20">
+              <img src={a} alt="Thumbnail" className="w-full h-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setAttaches((p) => p.filter((_, i) => i !== idx))}
+                className="absolute top-0.5 right-0.5 w-4 h-4 bg-black/70 text-white rounded-full flex items-center justify-center"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Input area */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
-        className="flex items-end gap-2 px-3 py-2 border-t border-white/10 bg-[#131314] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        className="flex items-center gap-1.5 p-2 bg-[#131314] border-t border-white/10 shrink-0"
       >
+        <input ref={galRef} type="file" accept="image/*" multiple onChange={onPick} className="hidden" />
+        <input ref={camRef} type="file" accept="image/*" capture="environment" onChange={onPick} className="hidden" />
+        <input ref={audRef} type="file" accept="audio/*" onChange={(e) => onAudio(e.target.files?.[0])} className="hidden" />
+
         <button
           type="button"
           onClick={() => setImageMode((v) => !v)}
+          title={imageMode ? "Chat mode" : "Image mode"}
           aria-label="Create image"
           className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${
             imageMode ? "bg-indigo-500 text-white" : "bg-[#1e1f20] text-gray-300"
