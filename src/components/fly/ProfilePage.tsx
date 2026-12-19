@@ -25,10 +25,12 @@ import { LiveButton } from "./LivePage";
 import { FlyAIPage } from "./FlyAIPage";
 import { HelpCenterPage } from "./HelpCenterPage";
 import { WithdrawalRequestsPage } from "./WithdrawalRequestsPage";
+import { SecurityPrivacyPage } from "./SecurityPrivacyPage";
 import { BoostRequestsPage } from "./BoostRequestsPage";
 import { MonetizationPanel } from "./MonetizationPanel";
 import { BadgeDollarSign } from "lucide-react";
 import { Rocket, UserPen } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Wallet, Crown, Sprout, Bot, LifeBuoy, Swords } from "lucide-react";
 import { isVipOf, VIP_DAYS, vipFeeOf, subscribeVip, INSUFFICIENT_MSG, VIP_MIN_FEE, VIP_MAX_FEE, VIP_FEE_PLANS, hasFeeAccess, buyFeePlan } from "./vip";
 import { useDarkMode } from "./theme";
@@ -132,6 +134,8 @@ export function ProfilePage({
   const [showWallet, setShowWallet] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showSecurityPrivacy, setShowSecurityPrivacy] = useState(false);
+useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
   const [showWithdrawals, setShowWithdrawals] = useState(false);
   const [showBoosts, setShowBoosts] = useState(false);
   const [showMonetization, setShowMonetization] = useState(false);
@@ -408,6 +412,16 @@ export function ProfilePage({
       />
     );
   }
+  
+  if (showSecurityPrivacy && isMe) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+        <div className="mx-auto w-full max-w-md">
+          <SecurityPrivacyPage onBack={() => setShowSecurityPrivacy(false)} />
+        </div>
+      </div>
+    );
+  }
 
   if (showWallet && isMe) {
     return <WalletPage onBack={() => setShowWallet(false)} />;
@@ -547,6 +561,16 @@ export function ProfilePage({
                 >
                   <span className="text-sm font-medium flex-1">Edit profile</span>
                 </MenuRow>
+                <MenuRow
+  icon={ShieldCheck}
+  gradient="from-emerald-500 to-teal-700"
+  onClick={() => {
+    setShowMenu(false);
+    setShowSecurityPrivacy(true);
+  }}
+>
+  <span className="text-sm font-medium flex-1">Settings & Privacy</span>
+</MenuRow>
                 <MenuRow
                   icon={Bell}
                   gradient="from-pink-400 to-rose-600"
