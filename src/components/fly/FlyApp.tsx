@@ -186,13 +186,7 @@ function Feed({
             </span>
           )}
         </button>
-        <button
-          onClick={onOpenSearch}
-          aria-label="Search"
-          className="w-9 h-9 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-500 active:scale-90 transition-transform"
-        >
-          <Search size={18} />
-        </button>
+        
         <button
           onClick={onOpenMenu}
           aria-label="Menu"
