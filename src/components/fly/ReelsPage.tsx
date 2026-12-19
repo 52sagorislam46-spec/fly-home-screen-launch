@@ -20,6 +20,7 @@ import type { Comment, Post, UserProfile } from "./types";
 import { isVipOf, ReelVipLock } from "./vip";
 import { isAdminVip, UserBadges } from "./badges";
 import { ProductCard } from "./shop";
+import { saveMedia } from "./saveMedia";
 
 const REEL_SEEN_KEY = "fly_reels_seen_v1";
 
@@ -389,28 +390,19 @@ function Reel({
       .then(() => refreshShareCount());
   };
 
-  const saveVideo = async () => {
+    const saveVideo = async () => {
     if (saving || !media) return;
     setSaving(true);
     try {
-      const res = await fetch(media);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `fly-reel-${post.id}.mp4`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await saveMedia(media, `fly-reel-${post.id}.mp4`);
       setShowMore(false);
     } catch {
-      // Fallback: open the video in a new tab so the user can save it manually
       window.open(media, "_blank");
     } finally {
       setSaving(false);
     }
   };
+
 
   const deleteReel = async () => {
     if (!user || user.uid !== post.authorId || deleting) return;
