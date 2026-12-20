@@ -872,6 +872,20 @@ function StoryViewer({
       a.pause();
     };
   }, [musicStoryId]);
+    // স্টোরি ওপেন হলে টাইমলাইনের ব্যাকগ্রাউন্ড ভিডিও স্বয়ংক্রিয়ভাবে পজ হবে
+  useEffect(() => {
+    document.querySelectorAll<HTMLVideoElement>("video").forEach((v) => {
+      if (v !== videoRef.current && !v.paused) {
+        v.pause();
+      }
+    });
+    document.querySelectorAll<HTMLAudioElement>("audio").forEach((a) => {
+      if (a !== musicRef.current && !a.paused) {
+        a.pause();
+      }
+    });
+  }, []);
+
   const group = groups[gi];
   const story = group?.stories[si];
 
@@ -998,21 +1012,29 @@ function StoryViewer({
       setSi(0);
     }
   };
-  const onPressStart = (e: React.PointerEvent) => {
+    const onPressStart = (e: React.PointerEvent) => {
     pressRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
     if (holdTimer.current) clearTimeout(holdTimer.current);
-    holdTimer.current = setTimeout(() => setHeld(true), 220);
+    // ২৮০ মিলিসেকেন্ড ধরে রাখলে পজ হবে (ফেসবুক স্টাইল)
+    holdTimer.current = setTimeout(() => setHeld(true), 280);
   };
+
   const onPressEnd = (e: React.PointerEvent, side: "left" | "right") => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
     const start = pressRef.current;
     pressRef.current = null;
     const wasHeld = heldRef.current;
     setHeld(false);
     if (!start) return;
+
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+
+    // সোয়াইপ করলে অন্য জনের স্টোরি আসবে
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
       if (dx < 0) nextGroup();
       else prevGroup();
       return;
@@ -1025,10 +1047,24 @@ function StoryViewer({
       onClose();
       return;
     }
-    if (wasHeld || Date.now() - start.t > 400) return;
+
+    // যদি চেপে ধরে রাখা হয়েছিল, আঙুল ছাড়লে শুধু প্লে চলবে (স্টোরি বদলাবে না)
+    if (wasHeld) return;
+
+    // আলতো ট্যাপ: বামে আগের স্টোরি, ডানে পরের স্টোরি/পরের ব্যক্তি
     if (side === "left") prev();
     else next();
   };
+
+  const onPressCancel = () => {
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+    pressRef.current = null;
+    setHeld(false);
+  };
+
 
   // Pause playback while the options sheet is open (like Facebook).
   useEffect(() => {
@@ -1101,7 +1137,7 @@ function StoryViewer({
         </div>
 
         {/* header */}
-        <div className="absolute top-6 left-3 right-3 z-20 flex items-center gap-2">
+        <div className={`absolute top-6 left-3 right-3 z-20 flex items-center gap-2 transition-opacity duration-150 ${held ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
           <Avatar uid={group.authorId} src={group.authorPhoto} alt={group.authorName} size={32} />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-white truncate">
@@ -1352,12 +1388,13 @@ function StoryViewer({
           />
         )}
 
-        {/* tap zones */}
+                {/* tap zones */}
         <button
           aria-label="Previous story"
           onPointerDown={onPressStart}
           onPointerUp={(e) => onPressEnd(e, "left")}
-          onPointerCancel={() => setHeld(false)}
+          onPointerCancel={onPressCancel}
+          onPointerLeave={onPressCancel}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute left-0 top-0 bottom-0 w-1/3 z-10 touch-none select-none"
         />
@@ -1365,7 +1402,8 @@ function StoryViewer({
           aria-label="Next story"
           onPointerDown={onPressStart}
           onPointerUp={(e) => onPressEnd(e, "right")}
-          onPointerCancel={() => setHeld(false)}
+          onPointerCancel={onPressCancel}
+          onPointerLeave={onPressCancel}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute right-0 top-0 bottom-0 w-2/3 z-10 touch-none select-none"
         />
@@ -1375,7 +1413,7 @@ function StoryViewer({
         <div className="absolute bottom-0 left-0 right-0 h-32 z-10 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
 
         {/* reactions + reply bar */}
-        <div className="absolute bottom-3 left-3 right-3 z-20 space-y-2">
+        <div className={`absolute bottom-3 left-3 right-3 z-20 space-y-2 transition-opacity duration-150 ${held ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
           {reactionCounts.length > 0 && (
             <button
               onClick={() => {
