@@ -35,10 +35,10 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
   const [reportReason, setReportReason] = useState("");
   const [reportDetails, setReportDetails] = useState("");
 
-  // ১. সাময়িক ডিঅ্যাক্টিভেশন (Deactivate)
+  // 1. Temporary Deactivation
   const handleDeactivate = async () => {
     if (!user || !password) {
-      setErrorMsg("দয়া করে আপনার পাসওয়ার্ড লিখুন");
+      setErrorMsg("Please enter your password to continue.");
       return;
     }
     setBusy(true);
@@ -55,18 +55,20 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
       await signOut(auth);
       window.location.reload();
     } catch (err: any) {
-      setErrorMsg(err.message?.includes("wrong-password") || err.message?.includes("invalid-credential")
-        ? "ভুল পাসওয়ার্ড দিয়েছেন! আবার চেষ্টা করুন।"
-        : "ডিঅ্যাক্টিভেট করতে সমস্যা হয়েছে।");
+      setErrorMsg(
+        err.message?.includes("wrong-password") || err.message?.includes("invalid-credential")
+          ? "Incorrect password! Please try again."
+          : "Failed to deactivate account. Please try again."
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  // ২. পার্মানেন্ট ডিলিট (Permanent Delete)
+  // 2. Permanent Delete
   const handleDeleteAccount = async () => {
     if (!user || !password) {
-      setErrorMsg("অ্যাকাউন্ট ডিলিট নিশ্চিত করতে পাসওয়ার্ড আবশ্যক");
+      setErrorMsg("Password is required to confirm account deletion.");
       return;
     }
     setBusy(true);
@@ -76,24 +78,24 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         const cred = EmailAuthProvider.credential(user.email, password);
         await reauthenticateWithCredential(user, cred);
       }
-      // Firestore ডেটা ডিলিট
       try {
         await deleteDoc(doc(db, "users", user.uid));
       } catch {}
 
-      // Firebase Auth ইউজার ডিলিট
       await deleteUser(user);
       window.location.reload();
     } catch (err: any) {
-      setErrorMsg(err.message?.includes("wrong-password") || err.message?.includes("invalid-credential")
-        ? "ভুল পাসওয়ার্ড দিয়েছেন!"
-        : "অ্যাকাউন্ট মোছা যায়নি। আবার লগইন করে চেষ্টা করুন।");
+      setErrorMsg(
+        err.message?.includes("wrong-password") || err.message?.includes("invalid-credential")
+          ? "Incorrect password!"
+          : "Could not delete account. Please log in again and retry."
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  // ৩. প্রাইভেসি সেটিংস সেভ
+  // 3. Save Privacy Settings
   const handleSavePrivacy = async () => {
     if (!user) return;
     setBusy(true);
@@ -103,19 +105,19 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         showOnlineStatus: showOnline,
         isPrivateProfile: isPrivateProfile,
       });
-      setSuccessMsg("প্রাইভেসি সেটিংস সফলভাবে সেভ হয়েছে!");
+      setSuccessMsg("Privacy settings saved successfully!");
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch {
-      setErrorMsg("সেটিংস সেভ হতে সমস্যা হয়েছে");
+      setErrorMsg("Failed to save settings. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  // ৪. রিপোর্ট সাবমিট
+  // 4. Submit Report
   const handleSendReport = async () => {
     if (!user || !reportReason) {
-      setErrorMsg("রিপোর্টের কারণ নির্বাচন করুন");
+      setErrorMsg("Please select a reason for your report.");
       return;
     }
     setBusy(true);
@@ -126,7 +128,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         details: reportDetails,
         createdAt: serverTimestamp(),
       });
-      setSuccessMsg("আপনার রিপোর্ট জমা নেওয়া হয়েছে। অ্যাডমিন টিম দ্রুত ব্যবস্থা নেবে।");
+      setSuccessMsg("Your report has been submitted. Our team will review it shortly.");
       setReportReason("");
       setReportDetails("");
       setTimeout(() => {
@@ -134,7 +136,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         setActiveTab("menu");
       }, 2500);
     } catch {
-      setErrorMsg("রিপোর্ট পাঠাতে ব্যর্থ হয়েছে");
+      setErrorMsg("Failed to send report. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -176,7 +178,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      {/* প্রধান মেনু ভিউ */}
+      {/* Main Menu View */}
       {activeTab === "menu" && (
         <div className="p-4 space-y-4">
           {/* Account Control */}
@@ -194,7 +196,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-gray-900">Deactivate Account</p>
-                    <p className="text-xs text-gray-500">অ্যাকাউন্ট সাময়িকভাবে বন্ধ রাখুন</p>
+                    <p className="text-xs text-gray-500">Temporarily deactivate your profile and posts</p>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-400" />
@@ -211,7 +213,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-red-600">Delete Account Permanently</p>
-                    <p className="text-xs text-gray-500">চিরতরে অ্যাকাউন্ট ও তথ্য মুছে ফেলুন</p>
+                    <p className="text-xs text-gray-500">Permanently delete your account and all data</p>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-400" />
@@ -234,7 +236,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-gray-900">Active Status & Profile Lock</p>
-                    <p className="text-xs text-gray-500">অনলাইন স্ট্যাটাস ও প্রোফাইল লক নিয়ন্ত্রণ</p>
+                    <p className="text-xs text-gray-500">Control online status and profile privacy</p>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-400" />
@@ -257,7 +259,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-gray-900">Report a Problem / Harassment</p>
-                    <p className="text-xs text-gray-500">কোনো পোস্ট, স্প্যাম বা ইউজার রিপোর্ট করুন</p>
+                    <p className="text-xs text-gray-500">Report inappropriate posts, spam, or abusive users</p>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-400" />
@@ -280,7 +282,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-gray-900">Privacy Policy & Terms of Service</p>
-                    <p className="text-xs text-gray-500">গোপনীয়তা নীতি ও ব্যবহারের শর্তাবলী</p>
+                    <p className="text-xs text-gray-500">Read our privacy policy and terms of service</p>
                   </div>
                 </div>
                 <ChevronRight size={18} className="text-gray-400" />
@@ -290,7 +292,7 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      {/* ডিঅ্যাক্টিভেট স্ক্রিন */}
+      {/* Deactivate Screen */}
       {activeTab === "deactivate" && (
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
@@ -299,17 +301,17 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
             </div>
             <h2 className="text-base font-bold text-gray-900">Deactivating your Fly account</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
-              অ্যাকাউন্ট ডিঅ্যাক্টিভেট করলে আপনার প্রোফাইল ও পোস্ট সাময়িকভাবে লুকিয়ে রাখা হবে। অন্য কেউ আপনাকে সার্চ করে বা ফ্রেন্ডলিস্টে পাবে না।
+              Deactivating your account will temporarily hide your profile, posts, and comments. Other members won't be able to find you through search or their friends list.
             </p>
             <p className="text-xs font-semibold text-amber-700 bg-amber-50 p-2.5 rounded-xl">
-              💡 আপনি যে কোনো সময় আবার পাসওয়ার্ড দিয়ে লগইন করলেই আপনার অ্যাকাউন্ট সাথে সাথে সচল হয়ে যাবে।
+              💡 You can reactivate your account at any time simply by logging back in with your password.
             </p>
 
             <div className="pt-2 space-y-2">
-              <label className="text-xs font-semibold text-gray-700">পাসওয়ার্ড নিশ্চিত করুন</label>
+              <label className="text-xs font-semibold text-gray-700">Confirm Password</label>
               <input
                 type="password"
-                placeholder="আপনার অ্যাকাউন্টের পাসওয়ার্ড লিখুন"
+                placeholder="Enter your account password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-11 px-3.5 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-amber-500 outline-none"
@@ -322,13 +324,13 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
               onClick={handleDeactivate}
               className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm disabled:opacity-50 transition-all"
             >
-              {busy ? "অপেক্ষা করুন…" : "Deactivate My Account"}
+              {busy ? "Please wait…" : "Deactivate My Account"}
             </button>
           </div>
         </div>
       )}
 
-      {/* পার্মানেন্ট ডিলিট স্ক্রিন */}
+      {/* Delete Screen */}
       {activeTab === "delete" && (
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-2xl p-5 border border-red-100 shadow-sm space-y-3">
@@ -337,14 +339,14 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
             </div>
             <h2 className="text-base font-bold text-red-600">Deleting your Fly account permanently</h2>
             <p className="text-xs text-gray-600 leading-relaxed">
-              সতর্কতা: অ্যাকাউন্ট ডিলিট করলে আপনার প্রোফাইল, পোস্ট, ছবি, ভিডিও এবং মেসেজ চিরতরে মুছে যাবে। এই কাজ আর কখনো ফেরত আনা যাবে না।
+              Warning: Permanently deleting your account will erase your profile, all posts, photos, videos, and messages forever. This action cannot be undone.
             </p>
 
             <div className="pt-2 space-y-2">
-              <label className="text-xs font-semibold text-gray-700">পাসওয়ার্ড নিশ্চিত করুন</label>
+              <label className="text-xs font-semibold text-gray-700">Confirm Password</label>
               <input
                 type="password"
-                placeholder="পাসওয়ার্ড লিখুন"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-11 px-3.5 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-red-500 outline-none"
@@ -357,20 +359,20 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
               onClick={handleDeleteAccount}
               className="w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-md shadow-red-200"
             >
-              {busy ? "মুছে ফেলা হচ্ছে…" : "Permanently Delete Account"}
+              {busy ? "Deleting…" : "Permanently Delete Account"}
             </button>
           </div>
         </div>
       )}
 
-      {/* প্রাইভেসি স্ক্রিন */}
+      {/* Privacy Screen */}
       {activeTab === "privacy" && (
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-semibold text-gray-900">Active Status (অনলাইন স্ট্যাটাস)</p>
-                <p className="text-xs text-gray-500">বন্ধুরা দেখতে পারবে আপনি কখন সক্রিয় আছেন</p>
+                <p className="text-sm font-semibold text-gray-900">Active Status</p>
+                <p className="text-xs text-gray-500">Friends can see when you are active</p>
               </div>
               <input
                 type="checkbox"
@@ -384,8 +386,8 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
 
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-semibold text-gray-900">Lock Profile (প্রাইভেট প্রোফাইল)</p>
-                <p className="text-xs text-gray-500">শুধুমাত্র আপনার বন্ধুরা আপনার পোস্ট ও তথ্য দেখতে পারবে</p>
+                <p className="text-sm font-semibold text-gray-900">Lock Profile (Private)</p>
+                <p className="text-xs text-gray-500">Only your friends can view your posts and details</p>
               </div>
               <input
                 type="checkbox"
@@ -401,40 +403,40 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
               onClick={handleSavePrivacy}
               className="w-full h-10 mt-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm disabled:opacity-50 transition-all"
             >
-              {busy ? "সংরক্ষণ হচ্ছে…" : "Save Changes"}
+              {busy ? "Saving…" : "Save Changes"}
             </button>
           </div>
         </div>
       )}
 
-      {/* রিপোর্ট স্ক্রিন */}
+      {/* Report Screen */}
       {activeTab === "report" && (
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
             <h2 className="text-base font-bold text-gray-900">Submit a Report</h2>
-            <p className="text-xs text-gray-500">Fly প্ল্যাটফর্মকে নিরাপদ রাখতে আপত্তিকর কনটেন্ট বা স্প্যাম রিপোর্ট করুন।</p>
+            <p className="text-xs text-gray-500">Help keep Fly safe by reporting inappropriate content, harassment, or spam.</p>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700">কারণ নির্বাচন করুন</label>
+              <label className="text-xs font-semibold text-gray-700">Select Reason</label>
               <select
                 value={reportReason}
                 onChange={(e) => setReportReason(e.target.value)}
                 className="w-full h-11 px-3 text-sm rounded-xl border border-gray-200 bg-gray-50 outline-none"
               >
-                <option value="">-- একটি কারণ বাছুন --</option>
-                <option value="spam">স্প্যাম বা ভুয়া তথ্য</option>
-                <option value="harassment">হয়রানি বা হুমকি</option>
-                <option value="nudity">অনুপযুক্ত বা আপত্তিকর মিডিয়া</option>
-                <option value="hate_speech">বিদ্বেষমূলক বক্তব্য</option>
-                <option value="other">অন্যান্য সমস্যা</option>
+                <option value="">-- Choose a reason --</option>
+                <option value="spam">Spam or misleading information</option>
+                <option value="harassment">Harassment or bullying</option>
+                <option value="nudity">Inappropriate or offensive media</option>
+                <option value="hate_speech">Hate speech or symbols</option>
+                <option value="other">Other issue</option>
               </select>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700">বিস্তারিত লিখুন (ঐচ্ছিক)</label>
+              <label className="text-xs font-semibold text-gray-700">Details (Optional)</label>
               <textarea
                 rows={3}
-                placeholder="সমস্যা সম্পর্কে সংক্ষেপে লিখুন..."
+                placeholder="Briefly describe what happened..."
                 value={reportDetails}
                 onChange={(e) => setReportDetails(e.target.value)}
                 className="w-full p-3 text-sm rounded-xl border border-gray-200 bg-gray-50 outline-none resize-none"
@@ -447,29 +449,29 @@ export function SecurityPrivacyPage({ onBack }: { onBack: () => void }) {
               onClick={handleSendReport}
               className="w-full h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-sm disabled:opacity-50 transition-all"
             >
-              {busy ? "পাঠানো হচ্ছে…" : "Submit Report"}
+              {busy ? "Submitting…" : "Submit Report"}
             </button>
           </div>
         </div>
       )}
 
-      {/* পলিসি ও টার্মস স্ক্রিন */}
+      {/* Policies Screen */}
       {activeTab === "policies" && (
         <div className="p-4 space-y-4 text-xs text-gray-600 leading-relaxed">
           <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-2">
-            <h3 className="text-sm font-bold text-gray-900">১. Privacy Policy (গোপনীয়তা নীতি)</h3>
-            <p>Fly অ্যাপে ব্যবহারকারীর গোপনীয়তাকে সর্বোচ্চ গুরুত্ব দেওয়া হয়। আমরা শুধুমাত্র অ্যাকাউন্ট তৈরি, যোগাযোগ ও সোশ্যাল ফিড পরিচালনার জন্য নাম, ইমেইল এবং পোস্ট করা কনটেন্ট সংরক্ষণ করি।</p>
-            <p>আমাদের ডেটা এনক্রিপ্টেড এবং কোনো থার্ড পার্টি বিজ্ঞাপনদাতার কাছে ব্যবহারকারীর ব্যক্তিগত তথ্য বিক্রি করা হয় না।</p>
+            <h3 className="text-sm font-bold text-gray-900">1. Privacy Policy</h3>
+            <p>At Fly, user privacy is our highest priority. We only collect and store your name, email, and posted content to operate your profile, messaging, and social feed.</p>
+            <p>Your data is encrypted and we never sell your personal information to third-party advertisers or data brokers.</p>
           </div>
 
           <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-2">
-            <h3 className="text-sm font-bold text-gray-900">২. Terms of Service (ব্যবহারের নীতিমালা)</h3>
-            <p>Fly ব্যবহার করতে হলে কোনো ধরনের সাইবার বুলিং, অনৈতিক কনটেন্ট বা ক্ষতিকর বক্তব্য ছড়ানো সম্পূর্ণ নিষিদ্ধ। নীতিমালা ভঙ্গকারী ব্যবহারকারীর অ্যাকাউন্ট কোনো পূর্ব সতর্কতা ছাড়াই ব্যান করা হতে পারে।</p>
+            <h3 className="text-sm font-bold text-gray-900">2. Terms of Service</h3>
+            <p>By using Fly, you agree not to engage in cyberbullying, hate speech, or sharing offensive or unlawful content. Violations may result in immediate suspension or permanent termination of your account.</p>
           </div>
 
           <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-2">
-            <h3 className="text-sm font-bold text-gray-900">৩. Data Deletion Policy (তথ্য মোছার নীতি)</h3>
-            <p>গুগল প্লে স্টোরের নীতিমালা অনুযায়ী, যেকোনো ব্যবহারকারী এই ড্যাশবোর্ডের "Delete Account Permanently" অপশন থেকে তৎক্ষণাৎ তার সম্পূর্ণ ডেটা ও অ্যাকাউন্ট চিরতরে মুছে ফেলতে পারেন।</p>
+            <h3 className="text-sm font-bold text-gray-900">3. Data Deletion Policy</h3>
+            <p>In accordance with Google Play Store guidelines and international data privacy laws, any user can permanently erase their account and all associated data anytime using the 'Delete Account Permanently' option in this dashboard.</p>
           </div>
         </div>
       )}
