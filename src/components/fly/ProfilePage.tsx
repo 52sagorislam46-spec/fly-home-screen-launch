@@ -883,8 +883,8 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
 
         {isMe && (
           <div className="flex items-center gap-2 mt-4">
-            <button
-              onClick={() => setShowEditProfile(true)}
+                        <button
+              onClick={() => setShowEditPage(true)}
               className="flex-1 h-11 rounded-2xl font-semibold text-sm bg-white border border-sky-200 text-sky-600 active:scale-[0.98] transition-all"
             >
               Edit profile
@@ -1152,12 +1152,13 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
 
 function ProfileDetails({ target, viewerUid, admin }: { target: UserProfile; viewerUid?: string | undefined; admin: boolean }) {
   const rows: { f: PrivateField; label: string; value: string }[] = [
-    { f: "birthDate", label: "🎂 জন্মতারিখ", value: target.birthDate ?? "" },
-    { f: "gender", label: "👤 জেন্ডার", value: target.gender ?? "" },
-    { f: "country", label: "🌍 দেশ", value: target.country ?? "" },
-    { f: "phone", label: "📱 মোবাইল", value: target.phone ?? "" },
-    { f: "email", label: "✉️ ইমেইল", value: target.email ?? "" },
+    { f: "birthDate", label: "🎂 Date of birth", value: target.birthDate ?? "" },
+    { f: "gender", label: "👤 Gender", value: target.gender ?? "" },
+    { f: "country", label: "🌍 Country", value: target.country ?? "" },
+    { f: "phone", label: "📱 Phone", value: target.phone ?? "" },
+    { f: "email", label: "✉️ Email", value: target.email ?? "" },
   ];
+
   const isOwner = viewerUid === target.uid;
   const shown = rows.filter((r) => r.value && canSee(target, r.f, viewerUid, admin));
   if (!shown.length) return null;
