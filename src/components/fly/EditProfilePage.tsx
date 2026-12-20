@@ -10,11 +10,11 @@ import { EmailTwoFactorSection } from "./EmailTwoFactorSection";
 import { PRIVATE_FIELDS, PrivacyToggle, visibilityOf, type PrivateField, type Visibility } from "./fieldPrivacy";
 
 const FIELD_META: { f: PrivateField; label: string; type: string }[] = [
-  { f: "birthDate", label: "জন্মতারিখ", type: "date" },
-  { f: "phone", label: "মোবাইল নম্বর", type: "tel" },
-  { f: "email", label: "ইমেইল", type: "email" },
-  { f: "gender", label: "জেন্ডার", type: "text" },
-  { f: "country", label: "দেশ", type: "text" },
+  { f: "birthDate", label: "Date of birth", type: "date" },
+  { f: "phone", label: "Phone number", type: "tel" },
+  { f: "email", label: "Email", type: "email" },
+  { f: "gender", label: "Gender", type: "text" },
+  { f: "country", label: "Country", type: "text" },
 ];
 
 export function EditProfilePage({ onBack }: { onBack: () => void }) {
@@ -154,7 +154,7 @@ export function EditProfilePage({ onBack }: { onBack: () => void }) {
         </label>
 
         <div className="space-y-3 rounded-2xl border border-gray-100 p-3">
-          <p className="text-xs font-semibold text-gray-500">
+                    <p className="text-xs font-semibold text-gray-500">
             ব্যক্তিগত তথ্য — প্রতিটির পাশে Public / Only me বেছে নিন
           </p>
           {FIELD_META.map(({ f, label, type }) => (
