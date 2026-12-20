@@ -23,41 +23,120 @@ export function languageLabel(code: string) {
   return LANGUAGES.find((l) => l.code === code)?.label ?? "English";
 }
 
-function setCookie(value: string, expire = false) {
-  const exp = expire ? ";expires=Thu, 01 Jan 1970 00:00:00 GMT" : "";
+function applyCookies(code: string) {
+  if (typeof window === "undefined") return;
   const host = window.location.hostname;
-  document.cookie = `googtrans=${value};path=/${exp}`;
-  document.cookie = `googtrans=${value};path=/;domain=${host}${exp}`;
-  document.cookie = `googtrans=${value};path=/;domain=.${host.split(".").slice(-2).join(".")}${exp}`;
+  if (!code || code === "en") {
+    const past = ";expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+    document.cookie = `googtrans=${past}`;
+    document.cookie = `googtrans=${past};domain=${host}`;
+    document.cookie = `googtrans=${past};domain=.${host}`;
+    return;
+  }
+  const valAuto = `/auto/${code}`;
+  const valEn = `/en/${code}`;
+  document.cookie = `googtrans=${valAuto};path=/`;
+  document.cookie = `googtrans=${valAuto};path=/;domain=${host}`;
+  document.cookie = `googtrans=${valEn};path=/`;
+  document.cookie = `googtrans=${valEn};path=/;domain=${host}`;
 }
 
-/** Save the chosen language and reload so the whole app switches. */
+function triggerCombo(code: string): boolean {
+  try {
+    const select = document.querySelector<HTMLSelectElement>(".goog-te-combo");
+    if (select) {
+      select.value = code === "en" ? "" : code;
+      select.dispatchEvent(new Event("change"));
+      return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+/** Save chosen language and switch */
 export function changeLanguage(code: string) {
-  try { localStorage.setItem("app_language", code); } catch { /* ignore */ }
-  if (code === "en") setCookie("", true);
-  else setCookie(`/en/${code}`);
-  window.location.reload();
+  try {
+    if (code === "en") {
+      localStorage.removeItem("app_language");
+    } else {
+      localStorage.setItem("app_language", code);
+    }
+  } catch {
+    /* ignore */
+  }
+
+  applyCookies(code);
+  document.documentElement.lang = code;
+
+  // Try immediate in-page switch first
+  const triggered = triggerCombo(code);
+
+  // Reload after a brief delay so cookies and native WebView state are safely saved
+  setTimeout(() => {
+    window.location.reload();
+  }, triggered && code !== "en" ? 300 : 150);
 }
 
-/** Call once from useEffect on app start. */
+/** Call once on app start. Always loads the script so translation works immediately. */
 export function initAppLanguage() {
   if (typeof window === "undefined") return;
   let code = "en";
-  try { code = localStorage.getItem("app_language") || "en"; } catch { /* ignore */ }
-  if (code === "en") return;
-  setCookie(`/en/${code}`);
+  try {
+    code = localStorage.getItem("app_language") || "en";
+  } catch {
+    /* ignore */
+  }
+
+  applyCookies(code);
   document.documentElement.lang = code;
-  if (document.getElementById("google-translate-script")) return;
-  const holder = document.createElement("div");
-  holder.id = "google_translate_element";
-  holder.style.display = "none";
-  document.body.appendChild(holder);
+
+  // Ensure hidden translate holder exists
+  let holder = document.getElementById("google_translate_element");
+  if (!holder) {
+    holder = document.createElement("div");
+    holder.id = "google_translate_element";
+    holder.style.display = "none";
+    document.body.appendChild(holder);
+  }
+
+  // Register init callback
   (window as unknown as Record<string, unknown>)["googleTranslateElementInit"] = () => {
-    const g = (window as unknown as { google?: { translate?: { TranslateElement: new (o: object, id: string) => unknown } } }).google;
-    if (g?.translate) new g.translate.TranslateElement({ pageLanguage: "en", autoDisplay: false }, "google_translate_element");
+    try {
+      const g = (window as unknown as {
+        google?: {
+          translate?: {
+            TranslateElement: new (o: object, id: string) => unknown;
+          };
+        };
+      }).google;
+      if (g?.translate) {
+        new g.translate.TranslateElement(
+          { pageLanguage: "en", autoDisplay: false },
+          "google_translate_element"
+        );
+        // If non-English language was active, trigger combo when ready
+        if (code !== "en") {
+          let attempts = 0;
+          const interval = setInterval(() => {
+            attempts++;
+            if (triggerCombo(code) || attempts > 25) {
+              clearInterval(interval);
+            }
+          }, 150);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
   };
-  const s = document.createElement("script");
-  s.id = "google-translate-script";
-  s.src = "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
-  document.body.appendChild(s);
+
+  if (!document.getElementById("google-translate-script")) {
+    const s = document.createElement("script");
+    s.id = "google-translate-script";
+    s.src = "https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit";
+    s.async = true;
+    document.body.appendChild(s);
+  }
 }
