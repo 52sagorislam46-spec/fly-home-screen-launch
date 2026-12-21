@@ -142,11 +142,33 @@
     color: var(--color-foreground);
   }
 
-  /* Stop pull-to-refresh from reloading the app while scrolling chats. */
+    /* Stop stretch overscroll, wobble & hide scrollbars everywhere */
+  html,
+  body,
+  #root,
+  * {
+    overscroll-behavior: none !important;
+    overscroll-behavior-x: none !important;
+    overscroll-behavior-y: none !important;
+  }
+
   html,
   body {
-    overscroll-behavior-y: none;
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
   }
+
+  /* Hide default scrollbars */
+  ::-webkit-scrollbar {
+    display: none !important;
+    width: 0px !important;
+    height: 0px !important;
+  }
+  * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
 
   /* Scroll only the box you touch — never the page behind it. */
   .overflow-y-auto,
