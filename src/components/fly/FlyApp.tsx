@@ -5,7 +5,7 @@ import { rankForYou, readSavedOrder, refreshOrderIds, saveOrder, stableAppend, t
 import { AD_CONFIG, BannerAd, InterstitialHost } from "./ads";
 import { PremiumThemeHost } from "./premium";
 import { AppUpdateBanner } from "./AppUpdate";
-import { Bell, Bird, Loader2, Menu, Pause, Search } from "lucide-react";
+import { Bell, Bird, Loader2, Menu, Pause, Search, Bug } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { NotificationsPage } from "./NotificationsPage";
@@ -257,6 +257,9 @@ function Feed({
 }
 
 function Shell() {
+  const handleReportBug = () => {
+    window.location.href = "mailto:52sagorislam46@gmail.com?subject=Bug Report - Fly App&body=Please describe the issue here...";
+  };
   const { user, profile, loading, logOut } = useAuth();
   useMessageNotifications();
   const [tab, setTab] = useState<TabId>("home");
