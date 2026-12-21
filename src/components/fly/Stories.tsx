@@ -1412,8 +1412,8 @@ function StoryViewer({
         <div className="absolute top-0 left-0 right-0 h-28 z-10 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
         <div className="absolute bottom-0 left-0 right-0 h-32 z-10 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
 
-        {/* reactions + reply bar */}
-        <div className={`absolute bottom-3 left-3 right-3 z-20 space-y-2 transition-opacity duration-150 ${held ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+               {/* reactions + reply bar (Facebook style lifted above navigation bar) */}
+        <div className={`absolute bottom-8 sm:bottom-6 left-4 right-4 z-20 space-y-2.5 pb-[env(safe-area-inset-bottom,0px)] transition-opacity duration-150 ${held ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
           {reactionCounts.length > 0 && (
             <button
               onClick={() => {
@@ -1427,23 +1427,22 @@ function StoryViewer({
               {reactionCounts.map(([emoji, count]) => (
                 <span
                   key={emoji}
-                  className="bg-white/20 backdrop-blur rounded-full px-2 py-0.5 text-base text-white flex items-center gap-1"
+                  className="bg-black/40 backdrop-blur-md border border-white/20 rounded-full px-2.5 py-0.5 text-base text-white flex items-center gap-1 shadow-md"
                 >
                   {reactionGlyph(emoji)}
                   <span className="text-xs font-semibold">{count}</span>
                 </span>
               ))}
               {user?.uid === story.authorId && (
-                <span className="text-[11px] text-white/70 ml-1 underline">
+                <span className="text-[11px] text-white/80 ml-1 underline drop-shadow">
                   {totalReactions} reaction{totalReactions === 1 ? "" : "s"}
                 </span>
               )}
             </button>
           )}
 
-
           {showReactions && (
-            <div className="flex items-center justify-between bg-white/10 backdrop-blur rounded-full px-3 py-1.5">
+            <div className="flex items-center justify-between bg-black/40 backdrop-blur-md border border-white/20 rounded-full px-3.5 py-2 shadow-lg">
               {REACTION_EMOJIS.map((emoji) => {
                 const mine = myReaction === emoji;
                 return (
@@ -1457,7 +1456,7 @@ function StoryViewer({
                       );
                     }}
                     className={`text-2xl leading-none transition-transform active:scale-125 ${
-                      mine ? "scale-125 drop-shadow" : "opacity-80"
+                      mine ? "scale-125 drop-shadow" : "opacity-85"
                     }`}
                   >
                     {reactionGlyph(emoji)}
@@ -1467,19 +1466,21 @@ function StoryViewer({
             </div>
           )}
 
-          {/* Instagram-style bar: message pill + quick actions */}
-          <div className="flex items-center gap-3">
+          {/* Facebook-style bottom bar */}
+          <div className="flex items-center gap-2.5">
             {user && user.uid !== story.authorId ? (
               <>
-                <input
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") sendReply();
-                  }}
-                  placeholder="Add a comment..."
-                  className="flex-1 min-w-0 h-11 px-4 rounded-full bg-transparent border border-white/60 text-sm text-white placeholder-white/80 outline-none focus:border-white"
-                />
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") sendReply();
+                    }}
+                    placeholder="Send a message..."
+                    className="w-full h-11 px-4 rounded-full bg-black/30 backdrop-blur-md border border-white/40 text-sm text-white placeholder-white/70 outline-none focus:border-white shadow-md"
+                  />
+                </div>
                 <button
                   onClick={() => {
                     if (!user) return;
@@ -1488,55 +1489,60 @@ function StoryViewer({
                     );
                   }}
                   aria-label={myReaction === "Love" ? "Remove like" : "Like story"}
-                  className="text-white active:scale-90 transition-transform"
+                  className="h-11 w-11 flex items-center justify-center rounded-full bg-black/30 backdrop-blur-md border border-white/30 text-white active:scale-90 transition-transform shadow-md"
                 >
                   <Heart
-                    size={24}
-                    fill={myReaction === "Love" ? "currentColor" : "none"}
+                    size={22}
+                    fill={myReaction === "Love" ? "#ef4444" : "none"}
+                    className={myReaction === "Love" ? "text-red-500" : "text-white"}
                   />
                 </button>
                 <button
                   onClick={() => setShowReactions((v) => !v)}
                   aria-label="More reactions"
-                  className="text-white active:scale-90 transition-transform"
+                  className="h-11 w-11 flex items-center justify-center rounded-full bg-black/30 backdrop-blur-md border border-white/30 text-white active:scale-90 transition-transform shadow-md"
                 >
-                  <SmilePlus size={24} />
+                  <SmilePlus size={22} />
                 </button>
-                <button
-                  onClick={sendReply}
-                  disabled={sending || !reply.trim()}
-                  aria-label="Send reply"
-                  className="text-white disabled:opacity-40 active:scale-90 transition-transform"
-                >
-                  {sending ? (
-                    <Loader2 size={22} className="animate-spin" />
-                  ) : (
-                    <Send size={22} />
-                  )}
-                </button>
+                {reply.trim() && (
+                  <button
+                    onClick={sendReply}
+                    disabled={sending || !reply.trim()}
+                    aria-label="Send reply"
+                    className="h-11 w-11 flex items-center justify-center rounded-full bg-sky-500 text-white disabled:opacity-40 active:scale-90 transition-transform shadow-md"
+                  >
+                    {sending ? (
+                      <Loader2 size={20} className="animate-spin" />
+                    ) : (
+                      <Send size={20} />
+                    )}
+                  </button>
+                )}
               </>
             ) : user?.uid === story.authorId ? (
-              <>
+              <div className="flex items-center justify-between w-full">
                 <button
                   onClick={() => setReactorsOpen(true)}
                   aria-label="See viewers"
-                  className="flex items-center gap-1.5 text-white text-sm font-semibold active:scale-95"
+                  className="flex items-center gap-2 text-white text-sm font-semibold active:scale-95 bg-black/40 backdrop-blur-md px-4 py-2 rounded-full border border-white/20 shadow-md"
                 >
-                  <Eye size={22} />
-                  {Object.keys(story.views ?? {}).length}
-                  <span className="text-[11px] font-normal text-white/70">Swipe up</span>
+                  <Eye size={18} />
+                  <span>{Object.keys(story.views ?? {}).length}</span>
+                  <span className="text-xs font-normal text-white/80">Viewers</span>
                 </button>
                 {onAddMore && (
                   <button
                     onClick={onAddMore}
                     aria-label="Add to story"
-                    className="ml-auto flex items-center gap-1 h-9 px-3 rounded-full bg-white/20 backdrop-blur text-white text-xs font-semibold active:scale-95"
+                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white text-xs font-semibold active:scale-95 border border-white/20 shadow-md"
                   >
                     <Plus size={16} /> Add more
                   </button>
                 )}
-              </>
+              </div>
             ) : (
+
+          
               <button
                 onClick={() => setShowReactions((v) => !v)}
                 aria-label="Reactions"
