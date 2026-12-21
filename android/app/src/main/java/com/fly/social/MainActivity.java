@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.WindowManager;
+import android.view.View;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -180,9 +181,13 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    private void setupNativeBridge() {
+        private void setupNativeBridge() {
         try {
             if (bridge != null && bridge.getWebView() != null) {
+                bridge.getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
+                bridge.getWebView().setVerticalScrollBarEnabled(false);
+                bridge.getWebView().setHorizontalScrollBarEnabled(false);
+                bridge.getWebView().setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
                 bridge.getWebView().addJavascriptInterface(new FlyAndroidBridge(), "FlyAndroidBridge");
                 bridge.getWebView().setDownloadListener(new DownloadListener() {
                     @Override
