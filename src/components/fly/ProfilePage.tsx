@@ -3,7 +3,7 @@ import { AddMoneyCard } from "./AddMoneyCard";
 import { UserBadges } from "./badges";
 import { HighlightsBar } from "./Highlights";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowLeft, BadgeCheck, Bell, Check, Download, Eye, Globe, GraduationCap, LayoutGrid, LogOut, Menu, MessageCircle, Moon, Play, Rows3, Settings, Share2, ShoppingBag, SquarePlay, Users, UserSquare, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Bell, Bug, Check, Download, Eye, Globe, GraduationCap, LayoutGrid, LogOut, Menu, MessageCircle, Moon, Play, Rows3, Settings, Share2, ShoppingBag, SquarePlay, Users, UserSquare, X } from "lucide-react";
 import { arrayRemove, arrayUnion, doc, updateDoc } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { Avatar } from "./Avatar";
@@ -205,6 +205,10 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
     }
     setShareCopied(true);
     setTimeout(() => setShareCopied(false), 1800);
+  };
+  const handleReportBug = () => {
+    window.location.href =
+      "mailto:52sagorislam46@gmail.com?subject=Bug Report - Fly App&body=Please describe the issue here...";
   };
 
   useEffect(() => {
@@ -645,6 +649,19 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
                 >
                   <span className="text-sm font-medium flex-1">Help Center</span>
                 </MenuRow>
+                {/* Report a Bug বাটন */}
+<button
+  type="button"
+  onClick={() => {
+    setShowMenu(false);
+    handleReportBug();
+  }}
+  className="flex items-center gap-3 w-full px-4 py-3 text-red-600 hover:bg-red-50 rounded-xl transition-all"
+>
+  <Bug size={20} />
+  <span className="font-medium text-sm">Report a Bug</span>
+</button>
+
                 {isAdmin(myProfile, user?.email) && (
                   <>
                     <p className="px-1 pt-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">Admin tools</p>
