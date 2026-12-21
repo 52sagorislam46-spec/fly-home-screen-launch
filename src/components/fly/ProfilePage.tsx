@@ -650,17 +650,19 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
                   <span className="text-sm font-medium flex-1">Help Center</span>
                 </MenuRow>
                 {/* Report a Bug বাটন */}
-<button
-  type="button"
+<MenuRow
+  icon={Bug}
+  gradient="from-rose-500 to-red-600"
   onClick={() => {
     setShowMenu(false);
     handleReportBug();
   }}
-  className="flex items-center gap-3 w-full px-4 py-3 text-red-600 hover:bg-red-50 rounded-xl transition-all"
 >
-  <Bug size={20} />
-  <span className="font-medium text-sm">Report a Bug</span>
-</button>
+  <span className="text-sm font-medium flex-1 text-rose-600">
+    Report a Bug
+  </span>
+</MenuRow>
+
 
                 {isAdmin(myProfile, user?.email) && (
                   <>
