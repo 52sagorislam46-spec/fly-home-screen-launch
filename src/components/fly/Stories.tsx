@@ -368,6 +368,7 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
   const [hiddenFrom, setHiddenFrom] = useState<string[]>([]);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const loadGallery = (e: React.ChangeEvent<HTMLInputElement>) => {
     const list = Array.from(e.target.files ?? []);
@@ -508,9 +509,12 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
             )}
           </div>
         </div>
-        <div
+                <div
           ref={stageRef}
-          className="flex-1 mx-3 rounded-2xl overflow-hidden relative flex items-center justify-center"
+          onClick={(e) => {
+            if (e.target === stageRef.current) textareaRef.current?.focus();
+          }}
+          className="flex-1 mx-3 rounded-2xl overflow-hidden relative flex items-center justify-center cursor-text"
           style={{ background: mode === "text" ? TEXT_BGS[bg] : "#000" }}
         >
           {mode === "media" && cur &&
@@ -526,37 +530,61 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
             ))}
           {(mode === "text" || (cur && !isVideoFile(cur) && idx === 0)) &&
             stickers.map((st, si) => (
-              <span
+              <div
                 key={si}
-                className="absolute z-10 text-6xl select-none touch-none cursor-move -translate-x-1/2 -translate-y-1/2"
+                className="absolute z-20 select-none touch-none cursor-move -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
                 style={{ left: `${st.x * 100}%`, top: `${st.y * 100}%` }}
                 onPointerDown={(e) => {
-                  (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                  if ((e.target as HTMLElement).closest("button")) return;
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                 }}
                 onPointerMove={(e) => {
                   if (!(e.buttons & 1) && e.pointerType === "mouse") return;
-                  if (!(e.target as HTMLElement).hasPointerCapture(e.pointerId)) return;
+                  if (!(e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) return;
                   const r = stageRef.current?.getBoundingClientRect();
                   if (!r) return;
                   const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
                   const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
                   setStickers((s) => s.map((o, j) => (j === si ? { ...o, x, y } : o)));
                 }}
-                onDoubleClick={() => setStickers((s) => s.filter((_, j) => j !== si))}
               >
-                {st.e}
-              </span>
+                <span className="text-6xl">{st.e}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setStickers((s) => s.filter((_, j) => j !== si));
+                  }}
+                  className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center shadow-lg active:scale-90 border border-white"
+                  aria-label="Delete sticker"
+                >
+                  ✕
+                </button>
+              </div>
             ))}
           {(mode === "text" || (cur && !isVideoFile(cur) && idx === 0)) && (
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={mode === "text" ? "Start typing" : "Add text…"}
-              className={`absolute inset-x-4 bg-transparent text-white text-center font-bold outline-none resize-none placeholder:text-white/60 ${
-                mode === "text" ? "top-1/3 text-3xl h-1/3" : "bottom-6 text-xl h-24 [text-shadow:0_1px_4px_rgba(0,0,0,.8)]"
-              }`}
-            />
+            <>
+              <textarea
+                ref={textareaRef}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={mode === "text" ? "Start typing" : "Add text…"}
+                className={`absolute inset-x-4 bg-transparent text-white text-center font-bold outline-none resize-none placeholder:text-white/60 z-10 ${
+                  mode === "text" ? "top-1/3 text-3xl h-1/3" : "bottom-6 text-xl h-24 [text-shadow:0_1px_4px_rgba(0,0,0,.8)]"
+                }`}
+              />
+              {text.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setText("")}
+                  className="absolute top-3 right-3 z-30 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-semibold backdrop-blur-md flex items-center gap-1 active:scale-95 shadow-md border border-white/20"
+                >
+                  ✕ Clear text
+                </button>
+              )}
+            </>
           )}
+
           {files.length > 1 && (
             <div className="absolute top-2 inset-x-0 flex justify-center gap-1">
               {files.map((_, i) => (
@@ -635,11 +663,17 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
             {audience === "public" ? "🌐 Public" : "👥 Followers"}
             {hiddenFrom.length ? ` · Hidden ${hiddenFrom.length}` : ""}
           </button>
-          <button
+                    <button
             onClick={submit}
-            disabled={!!busy || (mode === "text" && !text.trim())}
+            disabled={
+              !!busy ||
+              (mode === "text"
+                ? !text.trim() && !song && !music && stickers.length === 0
+                : files.length === 0)
+            }
             className="h-11 px-6 rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 text-white font-semibold flex items-center gap-2 disabled:opacity-50"
           >
+
             {busy && <Loader2 size={16} className="animate-spin" />}
             {busy || (files.length > 1 ? `Share ${files.length} stories` : "Share to story")}
           </button>
