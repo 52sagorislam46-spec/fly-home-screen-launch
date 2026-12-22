@@ -353,6 +353,61 @@ function Shell() {
     if (st?.flyNav && window.history.length > 1) window.history.back();
     else fallback();
   };
+  // Swipe between main tabs: Home <-> Reels <-> Search <-> Messages <-> Profile
+  const swipeTouchRef = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
+
+  const navigateTab = (next: "home" | "reels" | "search" | "messages" | "profile") => {
+    setViewProfile(null);
+    setGroupChat(null);
+    setNotifying(false);
+    setCallHistory(false);
+    if (next === "search") {
+      setSearching(true);
+    } else {
+      setSearching(false);
+      setTab(next);
+      if (next === "home") feedApiRef.current?.refresh();
+      if (next === "reels") window.dispatchEvent(new Event("fly:reels-scroll-top"));
+    }
+  };
+
+  const onMainTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    const target = e.target as HTMLElement | null;
+    const ignore = !!target?.closest("input, textarea, select, [data-no-swipe], .overflow-x-auto, input[type='range']");
+    swipeTouchRef.current = { x: t.clientX, y: t.clientY, ignore };
+  };
+
+  const onMainTouchEnd = (e: React.TouchEvent) => {
+    const start = swipeTouchRef.current;
+    swipeTouchRef.current = null;
+    if (!start || start.ignore) return;
+
+    // Only swipe on main top-level tabs (not inside active chats, modals or sub-pages)
+    if (aiOpen || callHistory || notifying || viewProfile || chatWith || groupChat || composing) return;
+
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const deltaX = t.clientX - start.x;
+    const deltaY = t.clientY - start.y;
+
+    // Must be a clear horizontal swipe (at least 60px and 1.4x more horizontal than vertical)
+    if (Math.abs(deltaX) < 60 || Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
+
+    const order = ["home", "reels", "search", "messages", "profile"] as const;
+    const current = searching ? "search" : tab;
+    const idx = order.indexOf(current as any);
+    if (idx === -1) return;
+
+    if (deltaX < 0 && idx < order.length - 1) {
+      // Swiped Left (আঙুল দিয়ে বামে ঠেলা) -> Go forward
+      navigateTab(order[idx + 1]);
+    } else if (deltaX > 0 && idx > 0) {
+      // Swiped Right (আঙুল দিয়ে ডানে ঠেলা) -> Go backward
+      navigateTab(order[idx - 1]);
+    }
+  };
 
   const openProfile = (uid: string) => {
     setChatWith(null);
@@ -458,8 +513,13 @@ function Shell() {
     );
   }
 
-  return (
-    <div className="mx-auto w-full max-w-md min-h-screen bg-white relative pb-24">
+    return (
+    <div
+      className="mx-auto w-full max-w-md min-h-screen bg-white relative pb-24"
+      onTouchStart={onMainTouchStart}
+      onTouchEnd={onMainTouchEnd}
+      onTouchCancel={() => { swipeTouchRef.current = null; }}
+    >
       {aiOpen ? (
         <FlyAIPage onBack={() => setAiOpen(false)} onOpenChat={(p) => { setAiOpen(false); openChat(p); }} />
       ) : callHistory ? (
@@ -533,31 +593,15 @@ function Shell() {
         <AppUpdateBanner />
       )}
 
-      <BottomNav
+            <BottomNav
         active={tab}
         messagesBadge={hasUnreadMessages}
         searching={searching}
-        onSearch={() => {
-          setViewProfile(null);
-          setGroupChat(null);
-          setNotifying(false);
-          setCallHistory(false);
-          setSearching(true);
-        }}
-        onChange={(next) => {
-          setViewProfile(null);
-          setGroupChat(null);
-          setSearching(false);
-          setNotifying(false);
-          setCallHistory(false);
-          setTab(next);
-          if (next === "home") feedApiRef.current?.refresh();
-          if (next === "reels")
-            window.dispatchEvent(new Event("fly:reels-scroll-top"));
-
-        }}
+        onSearch={() => navigateTab("search")}
+        onChange={(next) => navigateTab(next)}
         onCreate={() => setComposing(true)}
       />
+
     </div>
   );
 }
