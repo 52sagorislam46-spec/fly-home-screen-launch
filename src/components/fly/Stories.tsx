@@ -886,13 +886,14 @@ function StoryViewer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const musicStoryId = groups[gi]?.stories[si]?.id;
-  // Play the story song; stop it when the story changes or the viewer closes.
+  
+    // Play the story song; stop it when story changes, viewer closes, or app is minimized.
   useEffect(() => {
     const a = musicRef.current;
     if (!a) return;
     let alive = true;
     const tryPlay = () => {
-      if (alive) a.play().catch(() => {});
+      if (alive && !document.hidden) a.play().catch(() => {});
     };
     tryPlay();
     const once = () => {
@@ -900,12 +901,33 @@ function StoryViewer({
       window.removeEventListener("pointerdown", once);
     };
     window.addEventListener("pointerdown", once);
+
+    // Pause audio & video when app is minimized / sent to background, resume when back
+    const handleVisibility = () => {
+      if (document.hidden) {
+        a.pause();
+        videoRef.current?.pause();
+      } else if (alive) {
+        a.play().catch(() => {});
+        videoRef.current?.play().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", handleVisibility);
+    window.addEventListener("blur", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+
     return () => {
       alive = false;
       window.removeEventListener("pointerdown", once);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", handleVisibility);
+      window.removeEventListener("blur", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
       a.pause();
     };
   }, [musicStoryId]);
+
     // স্টোরি ওপেন হলে টাইমলাইনের ব্যাকগ্রাউন্ড ভিডিও স্বয়ংক্রিয়ভাবে পজ হবে
   useEffect(() => {
     document.querySelectorAll<HTMLVideoElement>("video").forEach((v) => {
@@ -1136,7 +1158,7 @@ function StoryViewer({
       const now = Date.now();
       const delta = now - last;
       last = now;
-      if (menuOpenRef.current || reactorsOpenRef.current || heldRef.current || typingRef.current) return;
+      if (menuOpenRef.current || reactorsOpenRef.current || heldRef.current || typingRef.current || document.hidden) return;
       elapsed += delta;
       const p = elapsed / STORY_DURATION;
       if (p >= 1) {
