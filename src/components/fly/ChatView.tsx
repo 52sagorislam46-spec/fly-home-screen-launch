@@ -153,6 +153,7 @@ export function ChatView({
     name?: string;
     createdAt?: number;
   } | null>(null);
+    const [storyModal, setStoryModal] = useState<{ url: string; replyText?: string } | null>(null);
   const [shareFor, setShareFor] = useState<ChatMessage | null>(null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editFor, setEditFor] = useState<ChatMessage | null>(null);
@@ -865,18 +866,28 @@ export function ChatView({
                             : "Tap to view photo (once)"}
                       </button>
                     )}
-                    {!m.viewOnce && m.mediaUrl && m.mediaType === "image" && (
+                                        {!m.viewOnce && m.mediaUrl && m.mediaType === "image" && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setImageView({
-                            url: m.mediaUrl,
-                            name: m.mediaName,
-                            createdAt: m.createdAt,
-                          })
-                        }
-                        className="block w-full"
+                        onClick={() => {
+                          if (m.mediaName === "Story" || m.mediaName?.toLowerCase().includes("story")) {
+                            setStoryModal({ url: m.mediaUrl, replyText: m.text });
+                          } else {
+                            setImageView({
+                              url: m.mediaUrl,
+                              name: m.mediaName,
+                              createdAt: m.createdAt,
+                            });
+                          }
+                        }}
+                        className="block w-full text-left"
                       >
+                        {m.mediaName === "Story" && (
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-400 mb-1 px-1">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>Story reply · Tap to view</span>
+                          </div>
+                        )}
                         <img
                           src={m.mediaUrl}
                           alt={m.mediaName || "photo"}
@@ -1119,48 +1130,60 @@ export function ChatView({
           )}
         </div>
       ) : (
-      <form
+      
+                  <form
         onSubmit={submit}
-        className="flex items-center gap-2 p-3 border-t border-gray-100 bg-white"
+        className="flex items-end gap-2 p-2.5 border-t border-gray-100 bg-white"
       >
-        {!recording && (
+        {!recording && !text.trim() && (
           <>
-        <label
-          className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-600 cursor-pointer active:scale-90 transition"
-          aria-label="Attach photo or video"
-          title="Photo / Video"
-        >
-          <ImagePlus size={19} />
-          <input
-            type="file"
-            accept="image/*,video/*"
-            onChange={pick}
-            className="hidden"
-          />
-        </label>
-        <label
-          className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-600 cursor-pointer active:scale-90 transition"
-          aria-label="Attach file"
-          title="File"
-        >
-          <Paperclip size={18} />
-          <input type="file" onChange={pick} className="hidden" />
-        </label>
+            <label
+              className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-600 cursor-pointer active:scale-90 transition"
+              aria-label="Attach photo or video"
+              title="Photo / Video"
+            >
+              <ImagePlus size={19} />
+              <input
+                type="file"
+                accept="image/*,video/*"
+                onChange={pick}
+                className="hidden"
+              />
+            </label>
+            <label
+              className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-600 cursor-pointer active:scale-90 transition"
+              aria-label="Attach file"
+              title="File"
+            >
+              <Paperclip size={18} />
+              <input type="file" onChange={pick} className="hidden" />
+            </label>
+            <button
+              type="button"
+              onClick={() => startRecording()}
+              aria-label="Record voice message"
+              title="Voice message"
+              className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center active:scale-90 transition bg-gray-50 border border-gray-100 text-sky-600"
+            >
+              <Mic size={19} />
+            </button>
           </>
         )}
-        <button
-          type="button"
-          onClick={() => (recording ? stopRecording(false) : startRecording())}
-          aria-label={recording ? "Stop recording" : "Record voice message"}
-          title={recording ? "Stop & send" : "Voice message"}
-          className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center active:scale-90 transition ${
-            recording
-              ? "bg-red-500 text-white animate-pulse"
-              : "bg-gray-50 border border-gray-100 text-sky-600"
-          }`}
-        >
-          {recording ? <Square size={16} /> : <Mic size={19} />}
-        </button>
+        {!recording && text.trim().length > 0 && (
+          <label
+            className="w-10 h-10 shrink-0 mb-0.5 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-600 cursor-pointer active:scale-90 transition"
+            aria-label="Attach photo or video"
+            title="Photo / Video"
+          >
+            <ImagePlus size={18} />
+            <input
+              type="file"
+              accept="image/*,video/*"
+              onChange={pick}
+              className="hidden"
+            />
+          </label>
+        )}
         {recording ? (
           <div className="flex-1 min-w-0 h-11 px-4 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-between gap-2 text-sm text-red-600">
             <span className="truncate">
@@ -1176,60 +1199,90 @@ export function ChatView({
             </button>
           </div>
         ) : (
-          <>
-          {premiumMe && (
-            <span className="relative shrink-0">
-              <button type="button" onClick={() => setShowStickers((v) => !v)} aria-label="Premium stickers" className="w-10 h-10 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-lg active:scale-90">💎</button>
-              {showStickers && (
-                <span className="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 w-[min(18rem,calc(100vw-1.5rem))] grid grid-cols-6 gap-1 p-2 rounded-2xl bg-white border border-gray-100 shadow-lg text-2xl place-items-center">
-                  {PREMIUM_STICKERS.map((s) => (
-                    <button key={s} type="button" onClick={() => { setText((t) => t + s); setShowStickers(false); }} className="active:scale-90">{s}</button>
-                  ))}
-                </span>
-              )}
-            </span>
-          )}
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Message..."
-            className="flex-1 min-w-0 h-11 px-4 rounded-2xl bg-gray-50 border border-gray-100 text-sm outline-none focus:border-sky-300"
-          />
-          </>
+          <div className="flex-1 min-w-0 flex items-end bg-gray-50 border border-gray-100 rounded-2xl px-3.5 py-1.5 focus-within:border-sky-300">
+            <textarea
+              rows={1}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit(e);
+                }
+              }}
+              placeholder="Message..."
+              className="flex-1 min-w-0 text-sm bg-transparent outline-none resize-none max-h-28 py-1 leading-relaxed text-gray-900 placeholder:text-gray-400"
+            />
+            {premiumMe && (
+              <span className="relative shrink-0 ml-1.5 mb-1">
+                <button
+                  type="button"
+                  onClick={() => setShowStickers((v) => !v)}
+                  aria-label="Premium stickers"
+                  className="text-lg active:scale-90 transition"
+                >
+                  💎
+                </button>
+                {showStickers && (
+                  <span className="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 w-[min(18rem,calc(100vw-1.5rem))] grid grid-cols-6 gap-1 p-2 rounded-2xl bg-white border border-gray-100 shadow-lg text-2xl place-items-center">
+                    {PREMIUM_STICKERS.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => {
+                          setText((t) => t + s);
+                          setShowStickers(false);
+                        }}
+                        className="active:scale-90"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
         )}
 
-        {!recording && (
-        <button
-          type="button"
-          onClick={() => {
-            if (!user) return;
-            void sendMessage(user.uid, other.uid, quickReaction).catch((err) =>
-              setError(
-                err instanceof Error ? err.message : "Could not send message.",
-              ),
-            );
-          }}
-          aria-label={`Send ${quickReaction}`}
-          title="Quick reaction"
-          className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 text-xl flex items-center justify-center active:scale-90 transition"
-        >
-          {quickReaction}
-        </button>
+        {!recording && !text.trim() && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) return;
+              void sendMessage(user.uid, other.uid, quickReaction).catch((err) =>
+                setError(
+                  err instanceof Error ? err.message : "Could not send message.",
+                ),
+              );
+            }}
+            aria-label={`Send ${quickReaction}`}
+            title="Quick reaction"
+            className="w-10 h-10 shrink-0 rounded-full bg-gray-50 border border-gray-100 text-xl flex items-center justify-center active:scale-90 transition"
+          >
+            {quickReaction}
+          </button>
         )}
-        <button
-          type={recording ? "button" : "submit"}
-          onClick={recording ? () => stopRecording(false) : undefined}
-          aria-label={recording ? "Stop and send voice message" : "Send"}
-          disabled={uploading || (!recording && !text.trim() && !file)}
-          className="w-11 h-11 shrink-0 rounded-full bg-gradient-to-r from-sky-500 to-cyan-500 text-white flex items-center justify-center disabled:opacity-50"
-        >
-          {uploading ? (
-            <Loader2 size={18} className="animate-spin" />
-          ) : (
-            <Send size={18} />
-          )}
-        </button>
-      </form>
+        {(text.trim().length > 0 || file || recording) && (
+          <button
+            type={recording ? "button" : "submit"}
+            onClick={recording ? () => stopRecording(false) : undefined}
+            aria-label={recording ? "Stop and send voice message" : "Send"}
+            disabled={uploading || (!recording && !text.trim() && !file)}
+            className="w-10 h-10 shrink-0 mb-0.5 rounded-full bg-gradient-to-r from-sky-500 to-cyan-500 text-white flex items-center justify-center disabled:opacity-50 shadow-sm active:scale-90 transition"
+          >
+            {uploading ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Send size={18} />
+            )}
+          </button>
+        )}
+      </form>  
       )}
 
       {menuFor && user && (
@@ -1802,6 +1855,46 @@ export function ChatView({
           createdAt={imageView.createdAt}
           onClose={() => setImageView(null)}
         />
+      )}
+            {storyModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black flex flex-col justify-between"
+          onClick={() => setStoryModal(null)}
+        >
+          {/* Top bar with user avatar, name and close button */}
+          <div className="flex items-center gap-3 p-4 bg-gradient-to-b from-black/80 to-transparent z-10">
+            <Avatar uid={other.uid} src={other.photoURL} alt={other.displayName} size={36} />
+            <div className="flex-1 min-w-0 text-white">
+              <p className="text-sm font-semibold truncate">{other.displayName}</p>
+              <p className="text-xs text-white/70">Story</p>
+            </div>
+            <button
+              onClick={() => setStoryModal(null)}
+              className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center active:scale-90"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Story media */}
+          <div className="flex-1 flex items-center justify-center p-2">
+            <img
+              src={storyModal.url}
+              alt="Story"
+              className="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+          </div>
+
+          {/* Bottom reply banner */}
+          {storyModal.replyText && (
+            <div className="p-4 bg-gradient-to-t from-black/80 to-transparent z-10">
+              <div className="max-w-md mx-auto px-4 py-2.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 text-white text-center text-sm shadow-lg">
+                <span className="text-xs text-white/70 block">Reply to story</span>
+                <span className="font-medium text-base mt-0.5 block">{storyModal.replyText}</span>
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {shareFor && (
         <ShareSheet
