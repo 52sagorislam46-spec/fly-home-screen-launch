@@ -1512,11 +1512,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
                   }`}
                 />
               ) : (
-                <video
+                                <video
                   ref={remoteVideoRef}
                   autoPlay
                   playsInline
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover scale-x-[-1]"
                 />
               )}
 
@@ -1537,12 +1537,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
                 >
                   {/* Small tile: own camera by default, remote after swap. */}
                   {swapped ? (
-                    <video
+                                        <video
                       ref={remoteVideoRef}
                       autoPlay
                       playsInline
                       muted
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover scale-x-[-1]"
                     />
                   ) : (
                     <video
