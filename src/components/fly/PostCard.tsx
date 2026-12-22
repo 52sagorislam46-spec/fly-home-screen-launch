@@ -874,23 +874,38 @@ export function PostCard({
                   <button onClick={() => setCommentImg(null)} className="text-rose-500">Remove</button>
                 </div>
               )}
-              <div className="flex items-center gap-2">
-                <label className="shrink-0 w-10 h-10 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-500 cursor-pointer" aria-label="Add photo">
+                            <div className="flex items-center gap-2">
+                <label
+                  className="shrink-0 w-10 h-10 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-500 cursor-pointer active:scale-95 transition"
+                  aria-label="Add photo"
+                >
                   <ImagePlus size={18} />
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => setCommentImg(e.target.files?.[0] ?? null)} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setCommentImg(e.target.files?.[0] ?? null)}
+                  />
                 </label>
                 <input
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void addComment();
+                    }
+                  }}
                   placeholder="Write a comment..."
-                  className="flex-1 h-10 px-3 rounded-2xl bg-gray-50 border border-gray-100 text-sm outline-none focus:border-sky-300"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-2xl bg-gray-50 border border-gray-100 text-sm outline-none focus:border-sky-300"
                 />
                 <button
                   onClick={addComment}
                   disabled={busy || (!commentText.trim() && !commentImg)}
-                  className="h-10 px-4 rounded-2xl bg-sky-500 text-white text-sm font-semibold disabled:opacity-50"
+                  className="shrink-0 h-10 px-3.5 rounded-2xl bg-sky-500 text-white text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1 active:scale-95 transition"
                 >
-                  Post
+                  <Send size={15} />
+                  <span className="text-xs">Post</span>
                 </button>
               </div>
             </div>
