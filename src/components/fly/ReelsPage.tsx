@@ -892,6 +892,12 @@ export function ReelsPage({
     feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, [tab]);
 
+  // রিলস লোড শেষ হওয়া মাত্রই সরাসরি ১ম ভিডিওতে চলে যাবে
+  useEffect(() => {
+    if (!loading && feedRef.current && !startPostId) {
+      feedRef.current.scrollTop = 0;
+    }
+  }, [loading, tab, startPostId]);
 
 
   // Infinite scroll: fetch the next batch when nearing the end of the feed.
@@ -1006,7 +1012,7 @@ export function ReelsPage({
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           onTouchCancel={onTouchEnd}
-          className="h-full overflow-y-auto snap-y snap-mandatory scroll-smooth pb-16"
+          className="h-full overflow-y-auto snap-y snap-mandatory pb-16"
         >
 
           {reels.map((p) => (
