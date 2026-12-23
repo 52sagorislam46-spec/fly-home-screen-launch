@@ -367,7 +367,9 @@ function Shell() {
       setSearching(false);
       setTab(next);
       if (next === "home") feedApiRef.current?.refresh();
-      if (next === "reels") window.dispatchEvent(new Event("fly:reels-scroll-top"));
+            if (next === "reels") {
+        setTimeout(() => window.dispatchEvent(new Event("fly:reels-scroll-top")), 100);
+      }
     }
   };
 
