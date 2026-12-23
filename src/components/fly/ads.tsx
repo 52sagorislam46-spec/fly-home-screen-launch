@@ -29,10 +29,10 @@ export const AD_CONFIG = {
   reelsInterstitialEvery: 5,
   feedAdEvery: 6,
   chatAdEvery: 7,
-  caps: {
-    rewardedPerDay: 10,
-    interstitialPerDay: 12,
-    interstitialCooldownMs: 90_000,
+    caps: {
+    rewardedPerDay: 50,
+    interstitialPerDay: 100,
+    interstitialCooldownMs: 30_000,
   },
 };
 
@@ -82,13 +82,14 @@ export function rewardedLeftToday() {
 }
 
 // ---- Reels interstitial trigger ----
-let reelCount = 0;
+let reelsSinceLastAd = 0;
 const listeners = new Set<() => void>();
 /** Call whenever a new reel comes into view. */
 export function onReelSeen() {
   if (adFree) return;
-  reelCount += 1;
-  if (reelCount % AD_CONFIG.reelsInterstitialEvery === 0 && canShow("interstitial")) {
+  reelsSinceLastAd += 1;
+  if (reelsSinceLastAd >= AD_CONFIG.reelsInterstitialEvery && canShow("interstitial")) {
+    reelsSinceLastAd = 0;
     recordShown("interstitial");
     listeners.forEach((l) => l());
   }
