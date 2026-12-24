@@ -26,7 +26,7 @@ export function DownloadPage() {
       } else {
         // ফলব্যাক লিংক (যদি অ্যাডমিন প্যানেল থেকে লিংক আপডেট করা না থাকে)
         const a = document.createElement("a");
-        a.href = "https://github.com/52sagorislam46-spec/skybound-learning-grove/actions";
+        a.href = "https://drive.google.com/uc?export=download&id=1SdbpJuXYd5u6rRwrgZEPU_rMWf9cixJZ";
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.click();
