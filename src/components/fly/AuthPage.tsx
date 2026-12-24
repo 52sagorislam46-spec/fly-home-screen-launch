@@ -1,6 +1,6 @@
 import { flyLogo } from "./brand";
 import { useRef, useState } from "react";
-import { Bird, Eye, EyeOff, ImagePlus, Loader2 } from "lucide-react";
+import { Bird, Download, Eye, EyeOff, ImagePlus, Loader2 } from "lucide-react";
 import { sendPasswordResetEmail } from "firebase/auth";
 import type { MultiFactorResolver, RecaptchaVerifier } from "firebase/auth";
 import { auth } from "../../lib/firebase";
@@ -302,6 +302,16 @@ export function AuthPage() {
               ? "Welcome back. Spread your wings."
               : "Join the conversation."}
           </p>
+        </div>
+                {/* Download App Banner on Web */}
+        <div className="mb-4">
+          <a
+            href="/download"
+            className="w-full h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md shadow-sky-100 transition-all active:scale-[0.98]"
+          >
+            <Download size={16} />
+            <span>Download Fly Android App (APK)</span>
+          </a>
         </div>
         <form
           onSubmit={handleSubmit}
