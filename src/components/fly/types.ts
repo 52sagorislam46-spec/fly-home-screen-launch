@@ -99,6 +99,7 @@ export interface Story {
   allowedIds?: string[];
   /** People the author hid this story from. */
   hiddenFrom?: string[];
+    poll?: { question: string; options: { text: string; votes: string[] }[] } | null;
 }
 
 export interface ChatMessage {
