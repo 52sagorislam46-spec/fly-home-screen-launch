@@ -12,7 +12,7 @@ import { useAuth } from "./AuthContext";
 import { notifyPostDeleted, useReels } from "./usePosts";
 import { isPreloadedReel } from "./preloadedReels";
 import { TagFilterBar, collectTags, filterByTag } from "./TagFilterBar";
-import { rankForYou, readSavedOrder, recordComment, recordLike, recordShare, recordWatch, refreshOrderIds, saveOrder, stableAppend, trendingTags } from "./recommend";
+import { rankForYou, readSavedOrder, recordComment, recordLike, recordReplay, recordShare, recordWatch, refreshOrderIds, saveOrder, stableAppend, trendingTags } from "./recommend";
 import { CommentItem } from "./PostCard";
 import { fetchProfile, sendMessage } from "./chat";
 import { timeAgo } from "../../lib/time";
@@ -24,6 +24,7 @@ import { ProductCard } from "./shop";
 import { saveMedia } from "./saveMedia";
 
 const REEL_SEEN_KEY = "fly_reels_seen_v1";
+const REEL_BATCH_SIZE = 50;
 
 function Reel({
   post,
@@ -430,7 +431,14 @@ function Reel({
         onClick={handleVideoTap}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                onTimeUpdate={(e) => {
+          const cur = e.currentTarget.currentTime;
+          const dur = e.currentTarget.duration || 0;
+          if (dur > 2 && currentTime > dur * 0.85 && cur < 1.5) {
+            recordReplay(post);
+          }
+          setCurrentTime(cur);
+        }}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
         className={`absolute inset-0 h-full w-full object-contain ${vipLocked ? "blur-2xl" : ""}`}
@@ -823,6 +831,10 @@ export function ReelsPage({
   // Pull-to-refresh (Facebook-style): drag down at the top of the feed.
   const [pull, setPull] = useState(0);
   const pullStartRef = useRef<number | null>(null);
+  const [batchLimit, setBatchLimit] = useState(REEL_BATCH_SIZE);
+  const [bottomPull, setBottomPull] = useState(0);
+  const bottomPullStartRef = useRef<number | null>(null);
+  const bottomHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 
   const allReels = useMemo(
@@ -861,6 +873,8 @@ export function ReelsPage({
   const tags = useMemo(() => collectTags(tabReels), [tabReels]);
   const trending = useMemo(() => trendingTags(allReels), [allReels]);
   const reels = useMemo(() => filterByTag(tabReels, tag), [tabReels, tag]);
+  const visibleReels = useMemo(() => reels.slice(0, batchLimit), [reels, batchLimit]);
+  const hasMoreInBatch = reels.length > batchLimit || hasMore;
 
   // Jump to the reel that was clicked on the timeline.
   useEffect(() => {
@@ -937,25 +951,141 @@ export function ReelsPage({
   const onTouchMove = (e: React.TouchEvent) => {
     const start = pullStartRef.current;
     const el = feedRef.current;
-    if (start == null || !el) return;
-    if (el.scrollTop > 2) {
-      pullStartRef.current = null;
-      setPull(0);
-      return;
+
+  const loadNextBatch = () => {
+    setBatchLimit((prev) => prev + REEL_BATCH_SIZE);
+    if (hasMore && !loadingMore) void loadMore();
+  };
+
+  // Tapping the Reels tab again refreshes from the top with fresh order & resets batch to 50.
+  useEffect(() => {
+    const onTop = () => {
+      setBatchLimit(REEL_BATCH_SIZE);
+      void refreshReels();
+    };
+    window.addEventListener("fly:reels-scroll-top", onTop);
+    return () => window.removeEventListener("fly:reels-scroll-top", onTop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Switching between Reels/Friends starts that tab's feed from the top again.
+  useEffect(() => {
+    setBatchLimit(REEL_BATCH_SIZE);
+    feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [tab]);
+
+  // রিলস লোড শেষ হওয়া মাত্রই সরাসরি ১ম ভিডিওতে চলে যাবে
+  useEffect(() => {
+    if (!loading && feedRef.current && !startPostId) {
+      feedRef.current.scrollTop = 0;
     }
-    const delta = (e.touches[0]?.clientY ?? start) - start;
-    if (delta > 0) setPull(Math.min(delta * 0.5, 100));
+  }, [loading, tab, startPostId]);
+
+  // Infinite scroll only up to current batch limit (50 per batch).
+  const handleFeedScroll = () => {
+    const el = feedRef.current;
+    if (!el || loadingMore || !hasMore) return;
+    if (reels.length >= batchLimit) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - el.clientHeight * 2) {
+      void loadMore();
+    }
+  };
+
+  const PULL_THRESHOLD = 70;
+  const BOTTOM_PULL_THRESHOLD = 55;
+
+  const refreshReels = async () => {
+    const fresh = (await refresh()).filter((reel) => secureUrl(reel.mediaUrl));
+    const seenIds = seenReelIdsRef.current ?? readSavedOrder(REEL_SEEN_KEY) ?? allReels.map((reel) => reel.id);
+    const seen = new Set(seenIds);
+    const itemsById = new Map([...allReels, ...fresh].map((reel) => [reel.id, reel]));
+    const items = [...itemsById.values()];
+    const newIds = fresh.filter((reel) => !seen.has(reel.id)).map((reel) => reel.id);
+    reelOrderRef.current = refreshOrderIds(items, reelOrderRef.current, newIds);
+    const nextSeen = [...new Set([...seenIds, ...items.map((reel) => reel.id)])];
+    seenReelIdsRef.current = nextSeen;
+    saveOrder(REEL_SEEN_KEY, nextSeen);
+    setBatchLimit(REEL_BATCH_SIZE);
+    setReelOrderReady(true);
+    feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  const clearBottomTimer = () => {
+    if (bottomHoldTimerRef.current) {
+      clearTimeout(bottomHoldTimerRef.current);
+      bottomHoldTimerRef.current = null;
+    }
+  };
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    const el = feedRef.current;
+    if (!el || refreshing) return;
+    const y = e.touches[0]?.clientY ?? null;
+    if (y == null) return;
+    if (el.scrollTop <= 2) {
+      pullStartRef.current = y;
+    }
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+    if (atBottom && hasMoreInBatch && visibleReels.length >= REEL_BATCH_SIZE) {
+      bottomPullStartRef.current = y;
+    }
+  };
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    const el = feedRef.current;
+    if (!el) return;
+    const curY = e.touches[0]?.clientY;
+    if (curY == null) return;
+
+    // Top pull-to-refresh
+    if (pullStartRef.current != null) {
+      if (el.scrollTop > 2) {
+        pullStartRef.current = null;
+        setPull(0);
+      } else {
+        const delta = curY - pullStartRef.current;
+        if (delta > 0) setPull(Math.min(delta * 0.5, 100));
+      }
+    }
+
+    // Bottom pull-up & hold to load next 50 reels (no button)
+    if (bottomPullStartRef.current != null) {
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
+      if (!atBottom) {
+        bottomPullStartRef.current = null;
+        setBottomPull(0);
+        clearBottomTimer();
+        return;
+      }
+      const upDelta = bottomPullStartRef.current - curY;
+      if (upDelta > 0) {
+        const nextPull = Math.min(upDelta * 0.5, 90);
+        setBottomPull(nextPull);
+        if (nextPull >= BOTTOM_PULL_THRESHOLD && !bottomHoldTimerRef.current) {
+          bottomHoldTimerRef.current = setTimeout(() => {
+            bottomPullStartRef.current = null;
+            setBottomPull(0);
+            clearBottomTimer();
+            loadNextBatch();
+          }, 350);
+        }
+      }
+    }
   };
 
   const onTouchEnd = () => {
     if (pullStartRef.current != null && pull >= PULL_THRESHOLD) {
       void refreshReels();
     }
+    if (bottomPullStartRef.current != null && bottomPull >= BOTTOM_PULL_THRESHOLD) {
+      loadNextBatch();
+    }
     pullStartRef.current = null;
+    bottomPullStartRef.current = null;
+    clearBottomTimer();
     setPull(0);
+    setBottomPull(0);
   };
-
-
 
 
   return (
@@ -1017,7 +1147,7 @@ export function ReelsPage({
           className="h-full overflow-y-auto snap-y snap-mandatory pb-16"
         >
 
-          {reels.map((p) => (
+                   {visibleReels.map((p) => (
             <div key={p.id} className="h-[calc(100dvh-4rem)]">
               <Reel
                 post={p}
@@ -1027,16 +1157,16 @@ export function ReelsPage({
               />
             </div>
           ))}
-          {loadingMore && (
+          {(loadingMore || bottomPull > 10) && (
             <div className="flex items-center justify-center py-6">
               <Loader2 className="animate-spin text-sky-400" size={22} />
             </div>
           )}
-          {!hasMore && !loadingMore && reels.length > 0 && (
+          {!hasMoreInBatch && !loadingMore && visibleReels.length > 0 && (
             <p className="py-6 text-center text-xs text-white/40">
               You're all caught up
             </p>
-          )}
+          )} 
         </div>
       )}
     </div>
