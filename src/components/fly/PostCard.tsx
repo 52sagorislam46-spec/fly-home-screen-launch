@@ -1,3 +1,4 @@
+import { guardContent } from "./autoModeration";
 import { useBackClose } from "@/hooks/useBackClose";
 import { useEffect, useRef, useState } from "react";
 import { Eye,
@@ -397,6 +398,23 @@ export function PostCard({
     } catch {
       setBusy(false);
       return;
+    }
+      const addComment = async () => {
+    if (!user || !profile || (!commentText.trim() && !commentImg)) return;
+    setBusy(true);
+    if (commentText.trim()) {
+      const blocked = await guardContent({
+        uid: user.uid,
+        displayName: profile.displayName ?? "User",
+        username: profile.username ?? "",
+        text: commentText.trim(),
+        where: "comment",
+      });
+      if (blocked) {
+        alert(blocked);
+        setBusy(false);
+        return;
+      }
     }
     const comment: Comment = {
       id: `${Date.now()}-${user.uid}`,
