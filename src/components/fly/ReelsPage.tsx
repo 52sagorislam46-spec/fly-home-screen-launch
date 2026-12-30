@@ -894,63 +894,6 @@ export function ReelsPage({
     if (reels.length < 8) void loadMore();
   }, [reels.length, loading, loadingMore, hasMore, loadMore]);
 
-  // Tapping the Reels tab again jumps back to the very first reel.
-  useEffect(() => {
-    const onTop = () => {
-      feedRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-    };
-    window.addEventListener("fly:reels-scroll-top", onTop);
-    return () => window.removeEventListener("fly:reels-scroll-top", onTop);
-  }, []);
-
-  // Switching between Reels/Friends starts that tab's feed from the top again.
-  useEffect(() => {
-    feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
-  }, [tab]);
-
-  // রিলস লোড শেষ হওয়া মাত্রই সরাসরি ১ম ভিডিওতে চলে যাবে
-  useEffect(() => {
-    if (!loading && feedRef.current && !startPostId) {
-      feedRef.current.scrollTop = 0;
-    }
-  }, [loading, tab, startPostId]);
-
-
-  // Infinite scroll: fetch the next batch when nearing the end of the feed.
-  const handleFeedScroll = () => {
-    const el = feedRef.current;
-    if (!el || loadingMore || !hasMore) return;
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - el.clientHeight * 2) {
-      void loadMore();
-    }
-  };
-
-  const PULL_THRESHOLD = 70;
-
-  const refreshReels = async () => {
-    const fresh = (await refresh()).filter((reel) => secureUrl(reel.mediaUrl));
-    const seenIds = seenReelIdsRef.current ?? readSavedOrder(REEL_SEEN_KEY) ?? allReels.map((reel) => reel.id);
-    const seen = new Set(seenIds);
-    const itemsById = new Map([...allReels, ...fresh].map((reel) => [reel.id, reel]));
-    const items = [...itemsById.values()];
-    const newIds = fresh.filter((reel) => !seen.has(reel.id)).map((reel) => reel.id);
-    reelOrderRef.current = refreshOrderIds(items, reelOrderRef.current, newIds);
-    const nextSeen = [...new Set([...seenIds, ...items.map((reel) => reel.id)])];
-    seenReelIdsRef.current = nextSeen;
-    saveOrder(REEL_SEEN_KEY, nextSeen);
-    setReelOrderReady(true);
-    feedRef.current?.scrollTo({ top: 0, behavior: "auto" });
-  };
-
-  const onTouchStart = (e: React.TouchEvent) => {
-    const el = feedRef.current;
-    if (!el || el.scrollTop > 2 || refreshing) return;
-    pullStartRef.current = e.touches[0]?.clientY ?? null;
-  };
-
-  const onTouchMove = (e: React.TouchEvent) => {
-    const start = pullStartRef.current;
-    const el = feedRef.current;
 
   const loadNextBatch = () => {
     setBatchLimit((prev) => prev + REEL_BATCH_SIZE);
