@@ -399,9 +399,6 @@ export function PostCard({
       setBusy(false);
       return;
     }
-      const addComment = async () => {
-    if (!user || !profile || (!commentText.trim() && !commentImg)) return;
-    setBusy(true);
     if (commentText.trim()) {
       const blocked = await guardContent({
         uid: user.uid,
