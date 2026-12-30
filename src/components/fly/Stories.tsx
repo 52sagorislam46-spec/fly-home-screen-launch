@@ -101,6 +101,7 @@ function useStories() {
                 audience: data.audience === "followers" ? "followers" : "public",
                 allowedIds: (data.allowedIds as string[]) ?? [],
                 hiddenFrom: (data.hiddenFrom as string[]) ?? [],
+                                poll: data.poll ?? null,
               } as Story;
             })
             .filter((s) => s.mediaUrl && now - s.createdAt < STORY_TTL),
@@ -369,7 +370,11 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQ, setPollQ] = useState("");
+  const [pollOpt1, setPollOpt1] = useState("");
+  const [pollOpt2, setPollOpt2] = useState("");
+  
   const loadGallery = (e: React.ChangeEvent<HTMLInputElement>) => {
     const list = Array.from(e.target.files ?? []);
     e.target.value = "";
@@ -440,6 +445,16 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
           audience,
           allowedIds: audience === "followers" ? (profile.followers ?? []) : [],
           hiddenFrom,
+                    poll:
+            pollQ.trim() && pollOpt1.trim() && pollOpt2.trim()
+              ? {
+                  question: pollQ.trim(),
+                  options: [
+                    { text: pollOpt1.trim(), votes: [] },
+                    { text: pollOpt2.trim(), votes: [] },
+                  ],
+                }
+              : null,
           createdAt: serverTimestamp(),
         });
         if (i === 0)
@@ -636,6 +651,37 @@ function AddStoryModal({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         )}
+                <div className="px-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setPollOpen((v) => !v)}
+            className={`px-3 h-8 rounded-full text-xs font-semibold ${pollOpen ? "bg-white text-black" : "bg-white/20 text-white"}`}
+          >
+            {pollQ.trim() && pollOpt1.trim() && pollOpt2.trim() ? "✓ Poll added" : "📊 Add Poll"}
+          </button>
+          {pollOpen && (
+            <div className="mt-2 p-3 rounded-2xl bg-black/50 backdrop-blur-md space-y-2 border border-white/15">
+              <input
+                value={pollQ}
+                onChange={(e) => setPollQ(e.target.value)}
+                placeholder="Ask a question..."
+                className="w-full h-9 px-3 rounded-xl bg-white/15 text-white text-sm placeholder:text-white/60 outline-none"
+              />
+              <input
+                value={pollOpt1}
+                onChange={(e) => setPollOpt1(e.target.value)}
+                placeholder="Option 1"
+                className="w-full h-9 px-3 rounded-xl bg-white/15 text-white text-sm placeholder:text-white/60 outline-none"
+              />
+              <input
+                value={pollOpt2}
+                onChange={(e) => setPollOpt2(e.target.value)}
+                placeholder="Option 2"
+                className="w-full h-9 px-3 rounded-xl bg-white/15 text-white text-sm placeholder:text-white/60 outline-none"
+              />
+            </div>
+          )}
+        </div>
         {showSongs && (
           <SongPicker
             onClose={() => setShowSongs(false)}
@@ -1443,7 +1489,51 @@ function StoryViewer({
             className="w-full h-full object-contain"
           />
         )}
-
+        {story.poll && story.poll.options.length > 0 && (() => {
+          const totalVotes = story.poll.options.reduce((sum, o) => sum + (o.votes?.length ?? 0), 0);
+          const myVoteIdx = user ? story.poll.options.findIndex((o) => o.votes?.includes(user.uid)) : -1;
+          const vote = async (optIdx: number) => {
+            if (!user || !story.poll) return;
+            const nextOptions = story.poll.options.map((o, idx) => {
+              const filtered = (o.votes ?? []).filter((id) => id !== user.uid);
+              return idx === optIdx ? { ...o, votes: [...filtered, user.uid] } : { ...o, votes: filtered };
+            });
+            await setDoc(doc(db, "stories", story.id), { poll: { ...story.poll, options: nextOptions } }, { merge: true });
+          };
+          return (
+            <div className={`absolute inset-x-6 top-1/2 -translate-y-1/2 z-20 transition-opacity duration-150 ${held ? "opacity-0 pointer-events-none" : "opacity-100"}`}>
+              <div className="bg-black/60 backdrop-blur-md border border-white/20 rounded-2xl p-4 shadow-xl space-y-2.5">
+                <p className="text-white font-bold text-sm text-center">{story.poll.question}</p>
+                {story.poll.options.map((opt, oi) => {
+                  const count = opt.votes?.length ?? 0;
+                  const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                  const picked = myVoteIdx === oi;
+                  return (
+                    <button
+                      key={oi}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void vote(oi);
+                      }}
+                      className={`relative w-full overflow-hidden rounded-xl border text-left px-3 py-2.5 text-sm font-semibold transition ${picked ? "border-sky-400 text-white" : "border-white/25 text-white"}`}
+                    >
+                      <div
+                        className={`absolute inset-y-0 left-0 transition-all ${picked ? "bg-sky-500/50" : "bg-white/20"}`}
+                        style={{ width: `${myVoteIdx >= 0 ? pct : 0}%` }}
+                      />
+                      <span className="relative flex justify-between items-center gap-2">
+                        <span className="truncate">{opt.text}</span>
+                        {myVoteIdx >= 0 && <span className="text-xs opacity-90 shrink-0">{pct}% ({count})</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+        
                 {/* tap zones */}
         <button
           aria-label="Previous story"
