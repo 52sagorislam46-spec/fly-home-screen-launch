@@ -9,6 +9,7 @@ import { STARTER_STARS } from "./balance-defaults";
 
 export { STARTER_STARS } from "./balance-defaults";
 const AMOUNTS = [5, 10, 50, 100];
+const COMMISSION_RATE = 0.1; // 10% platform commission
 
 export function useStarBalance(uid?: string) {
   const [stars, setStars] = useState<number | null>(null);
@@ -74,11 +75,13 @@ function StarGiftDialog({ creatorId, creatorName, postId, onClose }: { creatorId
         const [me, cr] = await Promise.all([tx.get(meRef), tx.get(creatorRef)]);
         const myStars = (me.data() as { stars?: number })?.stars ?? STARTER_STARS;
         if (myStars < amount) throw new Error("not-enough");
+                const fee = Math.floor(amount * COMMISSION_RATE);
+        const creatorGets = amount - fee;
         const crData = cr.data() as { stars?: number; starsReceived?: number } | undefined;
         tx.set(meRef, { stars: myStars - amount }, { merge: true });
         tx.set(creatorRef, {
-          stars: (crData?.stars ?? STARTER_STARS) + amount,
-          starsReceived: (crData?.starsReceived ?? 0) + amount,
+          stars: (crData?.stars ?? STARTER_STARS) + creatorGets,
+          starsReceived: (crData?.starsReceived ?? 0) + creatorGets,
         }, { merge: true });
       });
       const name = profile?.displayName ?? "Someone";
