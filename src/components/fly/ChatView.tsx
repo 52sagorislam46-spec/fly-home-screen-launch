@@ -1,3 +1,4 @@
+import { StarGiftButton } from "./StarGift";
 import { VoicePlayer } from "./VoicePlayer";
 import { useBackClose } from "@/hooks/useBackClose";
 import { swipeReplyHandlers } from "./swipeReply";
@@ -623,6 +624,7 @@ export function ChatView({
           <p className="text-xs text-gray-400 truncate">@{other.username}</p>
         </div>
         <div className="flex items-center gap-1">
+                    <StarGiftButton creatorId={other.uid} creatorName={other.displayName} postId={`chat_${other.uid}`} />
           <button
             onClick={() => void startCall(other, "audio")}
             disabled={busy}
