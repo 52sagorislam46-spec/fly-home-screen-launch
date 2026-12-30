@@ -1,3 +1,4 @@
+import { StarGiftButton } from "./StarGift";
 import { uploadToCloudinary } from "../../lib/firebase";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { onReelSeen } from "./ads";
@@ -553,6 +554,7 @@ function Reel({
           <span className="text-[13px] font-semibold">{formatViews(shareCount)}</span>
         </button>
         <SaveButton postId={post.id} size={26} className="flex flex-col items-center" />
+                <StarGiftButton creatorId={post.authorId} creatorName={post.authorName} postId={post.id} variant="reel" />
         <button
           onClick={saveVideo}
           disabled={saving}
