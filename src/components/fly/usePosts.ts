@@ -8,6 +8,7 @@ import {
   orderBy,
   query,
   startAfter,
+    where,
   type DocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../../lib/firebase";
@@ -255,11 +256,15 @@ export function useReels(pageSize = 5) {
 
   // Videos are picked out on the client so a missing/odd mediaType value can
   // never hide an uploaded reel. Fetch a wider window to compensate.
-  const fetchSize = Math.max(pageSize * 4, 20);
+    const [useServerFilter, setUseServerFilter] = useState(true);
+  const fetchSize = useServerFilter ? Math.max(pageSize, 12) : Math.max(pageSize * 4, 20);
 
   const baseQuery = useCallback(
-    () => query(collection(db, "posts"), orderBy("createdAt", "desc")),
-    [],
+    () =>
+      useServerFilter
+        ? query(collection(db, "posts"), where("mediaType", "==", "video"), orderBy("createdAt", "desc"))
+        : query(collection(db, "posts"), orderBy("createdAt", "desc")),
+    [useServerFilter],
   );
 
   useEffect(() => {
@@ -276,13 +281,19 @@ export function useReels(pageSize = 5) {
         if (snap.docs.length > 0) {
           firstPageLastRef.current = snap.docs[snap.docs.length - 1] ?? null;
         }
-        // Only the very first page decides "hasMore" until we start paginating.
         if (!pagedRef.current) setHasMore(snap.docs.length === fetchSize);
         setLoading(false);
       },
-      () => setLoading(false),
+      () => {
+        // Fallback automatically if composite index is not created yet
+        if (useServerFilter) {
+          setUseServerFilter(false);
+          return;
+        }
+        setLoading(false);
+      },
     );
-  }, [baseQuery, fetchSize]);
+  }, [baseQuery, fetchSize, useServerFilter]);
 
 
   const loadMore = useCallback(async () => {
