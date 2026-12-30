@@ -25,6 +25,8 @@ import { LiveButton } from "./LivePage";
 import { FlyAIPage } from "./FlyAIPage";
 import { HelpCenterPage } from "./HelpCenterPage";
 import { WithdrawalRequestsPage } from "./WithdrawalRequestsPage";
+import { AdminAnalyticsPage } from "./AdminAnalyticsPage";
+import { BarChart3 } from "lucide-react";
 import { SecurityPrivacyPage } from "./SecurityPrivacyPage";
 import { BoostRequestsPage } from "./BoostRequestsPage";
 import { MonetizationPanel } from "./MonetizationPanel";
@@ -137,6 +139,7 @@ export function ProfilePage({
   const [showSecurityPrivacy, setShowSecurityPrivacy] = useState(false);
 useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
   const [showWithdrawals, setShowWithdrawals] = useState(false);
+    const [showAnalytics, setShowAnalytics] = useState(false);
   const [showBoosts, setShowBoosts] = useState(false);
   const [showMonetization, setShowMonetization] = useState(false);
   const [showAppUpdate, setShowAppUpdate] = useState(false);
@@ -153,6 +156,7 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
   useBackClose(showAI, () => setShowAI(false));
   useBackClose(showHelp, () => setShowHelp(false));
   useBackClose(showWithdrawals, () => setShowWithdrawals(false));
+    useBackClose(showAnalytics, () => setShowAnalytics(false));
   useBackClose(showBoosts, () => setShowBoosts(false));
   useBackClose(showMonetization, () => setShowMonetization(false));
   useBackClose(showAppUpdate, () => setShowAppUpdate(false));
@@ -443,6 +447,10 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
     return <WithdrawalRequestsPage onBack={() => setShowWithdrawals(false)} />;
   }
 
+    if (showAnalytics && isAdmin(myProfile, user?.email)) {
+    return <AdminAnalyticsPage onBack={() => setShowAnalytics(false)} />;
+  }
+
   if (showAppUpdate && isAdmin(myProfile, user?.email)) {
     return <AppUpdateManagerPage onBack={() => setShowAppUpdate(false)} />;
   }
@@ -676,6 +684,16 @@ useBackClose(showSecurityPrivacy, () => setShowSecurityPrivacy(false));
                       }}
                     >
                       <span className="text-sm font-medium flex-1">Withdrawal Requests</span>
+                    </MenuRow>
+                                        <MenuRow
+                      icon={BarChart3}
+                      gradient="from-sky-400 to-blue-600"
+                      onClick={() => {
+                        setShowMenu(false);
+                        setShowAnalytics(true);
+                      }}
+                    >
+                      <span className="text-sm font-medium flex-1">Analytics Dashboard</span>
                     </MenuRow>
                     <MenuRow
                       icon={Rocket}
