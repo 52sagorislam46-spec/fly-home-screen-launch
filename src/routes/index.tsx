@@ -6,9 +6,10 @@ export const Route = createFileRoute("/")({
     meta: [
       { title: "Fly — Social App" },
       {
-  name: "google-site-verification",
-  content: "pedDNmPruTNK0JU3SLlhRFMTMQLjxWKscNXHe5IUvk8",
-},
+        name: "google-site-verification",
+        content: "pedDNmPruTNK0JU3SLlhRFMTMQLjxWKscNXHe5IUvk8",
+      },
+      {
         name: "description",
         content: "Fly — a social app with posts, stories, reels, messaging, groups and calls.",
       },
