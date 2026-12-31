@@ -59,7 +59,7 @@ export function CommentItem({
   creatorId?: string;
 }) {
   const { user, profile } = useAuth();
-  const [replyOpen, setReplyOpen] = useState(false;
+  const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +84,7 @@ export function CommentItem({
           : [...cLikes, user.uid],
       };
     });
-    await saveComments(next);
+  await saveComments(next);
   };
 
   const startReply = (id: string, name: string) => {
@@ -896,48 +896,7 @@ export function PostCard({
                 ))}
             </CommentsSheet>
           )}
-              {commentImg && (
-                <div className="flex items-center gap-2 text-xs text-gray-500">
-                  <img src={URL.createObjectURL(commentImg)} alt="" className="w-12 h-12 rounded-lg object-cover" />
-                  <button onClick={() => setCommentImg(null)} className="text-rose-500">Remove</button>
-                </div>
-              )}
-                            <div className="flex items-center gap-2">
-                <label
-                  className="shrink-0 w-10 h-10 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-500 cursor-pointer active:scale-95 transition"
-                  aria-label="Add photo"
-                >
-                  <ImagePlus size={18} />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => setCommentImg(e.target.files?.[0] ?? null)}
-                  />
-                </label>
-                <input
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void addComment();
-                    }
-                  }}
-                  placeholder="Write a comment..."
-                  className="flex-1 min-w-0 h-10 px-3 rounded-2xl bg-gray-50 border border-gray-100 text-sm outline-none focus:border-sky-300"
-                />
-                <button
-                  onClick={addComment}
-                  disabled={busy || (!commentText.trim() && !commentImg)}
-                  className="shrink-0 h-10 px-3.5 rounded-2xl bg-sky-500 text-white text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1 active:scale-95 transition"
-                >
-                  <Send size={15} />
-                  <span className="text-xs">Post</span>
-                </button>
-              </div>
-            </div>
-          )}
+              
         </div>
       </div>
       {showReactions && (
