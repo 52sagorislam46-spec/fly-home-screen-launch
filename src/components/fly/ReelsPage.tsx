@@ -14,6 +14,7 @@ import { isPreloadedReel } from "./preloadedReels";
 import { TagFilterBar, collectTags, filterByTag } from "./TagFilterBar";
 import { rankForYou, readSavedOrder, recordComment, recordLike, recordReplay, recordShare, recordWatch, refreshOrderIds, saveOrder, stableAppend, trendingTags } from "./recommend";
 import { CommentItem } from "./PostCard";
+import { CommentsSheet } from "./CommentsSheet";
 import { fetchProfile, sendMessage } from "./chat";
 import { timeAgo } from "../../lib/time";
 import { SaveButton } from "./extras";
@@ -605,64 +606,32 @@ function Reel({
         </div>
       </div>
 
-      {showComments && (
-        <div className="absolute inset-0 z-20 flex flex-col justify-end">
-          <button
-            className="flex-1 bg-black/40"
-            aria-label="Close comments"
-            onClick={() => setShowComments(false)}
-          />
-          <div className="bg-white rounded-t-3xl max-h-[65%] flex flex-col">
-            <div className="h-1.5 w-10 bg-gray-200 rounded-full mx-auto my-3" />
-            <div className="flex-1 overflow-y-auto px-4 space-y-3 pb-3">
-              {post.comments.length === 0 && (
-                <p className="text-center text-sm text-gray-400 py-6">
-                  No comments yet.
-                </p>
-              )}
-              {post.comments
-                .slice()
-                .sort((a, b) => a.createdAt - b.createdAt)
-                .map((c) => (
-                  <CommentItem
-                    key={c.id}
-                    comment={c}
-                    postRef={ref}
-                    comments={post.comments}
-                    onOpenProfile={onOpenProfile}
-                    creatorId={post.authorId}
-                  />
-                ))}
-            </div>
-            {commentImg && (
-              <div className="flex items-center gap-2 px-3 pt-2 text-xs text-gray-500">
-                <img src={URL.createObjectURL(commentImg)} alt="" className="w-12 h-12 rounded-lg object-cover" />
-                <button onClick={() => setCommentImg(null)} className="text-rose-500">Remove</button>
-              </div>
-            )}
-            <div className="flex items-center gap-2 p-3 border-t border-gray-100">
-              <label className="shrink-0 w-10 h-10 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center text-sky-500 cursor-pointer" aria-label="Add photo">
-                <ImagePlus size={18} />
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => setCommentImg(e.target.files?.[0] ?? null)} />
-              </label>
-              <input
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Write a comment..."
-                className="flex-1 h-10 px-3 rounded-2xl bg-gray-50 border border-gray-100 text-sm outline-none focus:border-sky-300"
+            {showComments && (
+        <CommentsSheet
+          count={post.comments.length}
+          commentText={commentText}
+          setCommentText={setCommentText}
+          commentImg={commentImg}
+          setCommentImg={setCommentImg}
+          busy={busy}
+          onAddComment={addComment}
+          onClose={() => setShowComments(false)}
+        >
+          {post.comments
+            .slice()
+            .sort((a, b) => a.createdAt - b.createdAt)
+            .map((c) => (
+              <CommentItem
+                key={c.id}
+                comment={c}
+                postRef={ref}
+                comments={post.comments}
+                onOpenProfile={onOpenProfile}
+                creatorId={post.authorId}
               />
-              <button
-                onClick={addComment}
-                disabled={busy || (!commentText.trim() && !commentImg)}
-                className="h-10 px-4 rounded-2xl bg-sky-500 text-white text-sm font-semibold disabled:opacity-50"
-              >
-                Post
-              </button>
-            </div>
-          </div>
-        </div>
+            ))}
+        </CommentsSheet>
       )}
-
       {showShare && (
         <div className="absolute inset-0 z-20 flex flex-col justify-end">
           <button
@@ -679,20 +648,7 @@ function Reel({
                 <input
                   value={shareTerm}
                   onChange={(e) => setShareTerm(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search friends"
-                  className="flex-1 min-w-0 bg-transparent text-sm outline-none"
-                />
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-1">
-              {shareLoading ? (
-                <div className="flex justify-center py-6">
-                  <Loader2 className="animate-spin text-sky-500" size={20} />
-                </div>
-              ) : shareTargets.length === 0 ? (
-                <p className="text-center text-sm text-gray-400 py-6">
-                  No friends yet. Follow someone to share reels with them.
+                  placeholder                  No friends yet. Follow someone to share reels with them.
                 </p>
               ) : shareTargets.filter((t) =>
                   `${t.displayName} ${t.username}`
