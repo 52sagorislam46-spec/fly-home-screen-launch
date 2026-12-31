@@ -42,6 +42,8 @@ import { ProductCard } from "./shop";
 import { PollView, SaveButton } from "./extras";
 import { uploadToCloudinary } from "../../lib/firebase";
 import { ImagePlus } from "lucide-react";
+import { CommentsSheet } from "./CommentsSheet";
+
 
 export function CommentItem({
   comment,
@@ -57,7 +59,7 @@ export function CommentItem({
   creatorId?: string;
 }) {
   const { user, profile } = useAuth();
-  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false;
   const [replyText, setReplyText] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -868,8 +870,17 @@ export function PostCard({
           </div>
           )}
 
-          {showComments && (
-            <div className="mt-3 space-y-3">
+                    {showComments && (
+            <CommentsSheet
+              count={post.comments.length}
+              commentText={commentText}
+              setCommentText={setCommentText}
+              commentImg={commentImg}
+              setCommentImg={setCommentImg}
+              busy={busy}
+              onAddComment={addComment}
+              onClose={() => setShowComments(false)}
+            >
               {post.comments
                 .slice()
                 .sort((a, b) => a.createdAt - b.createdAt)
@@ -883,6 +894,8 @@ export function PostCard({
                     creatorId={post.authorId}
                   />
                 ))}
+            </CommentsSheet>
+          )}
               {commentImg && (
                 <div className="flex items-center gap-2 text-xs text-gray-500">
                   <img src={URL.createObjectURL(commentImg)} alt="" className="w-12 h-12 rounded-lg object-cover" />
