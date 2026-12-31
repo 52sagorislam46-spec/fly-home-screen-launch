@@ -347,6 +347,15 @@ function StoryPrivacySheet({
 
 function AddStoryModal({ onClose }: { onClose: () => void }) {
   useBackClose(onClose);
+    // Create story খোলার সাথে সাথে টাইমলাইনের চলমান ভিডিও ও অডিও পজ হবে
+  useEffect(() => {
+    document.querySelectorAll<HTMLVideoElement>("video").forEach((v) => {
+      if (!v.paused) v.pause();
+    });
+    document.querySelectorAll<HTMLAudioElement>("audio").forEach((a) => {
+      if (!a.paused) a.pause();
+    });
+  }, []);
   const { ensureUserProfile } = useAuth();
   const [mode, setMode] = useState<"pick" | "text" | "media">("pick");
   const [files, setFiles] = useState<File[]>([]);
