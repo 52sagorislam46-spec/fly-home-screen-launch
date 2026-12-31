@@ -616,12 +616,7 @@ export function FlyAIPage({
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
+                    enterKeyHint="enter"
           rows={1}
           placeholder={imageMode ? "Describe the picture…" : "Ask Fly AI anything…"}
           className="flex-1 resize-none max-h-32 rounded-3xl bg-[#1e1f20] text-[#e3e3e3] placeholder-gray-500 px-4 py-2.5 text-sm outline-none border border-white/10 focus:border-sky-500/50"
