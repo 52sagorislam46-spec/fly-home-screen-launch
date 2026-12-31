@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useBackClose } from "@/hooks/useBackClose";
 import { useEffect, useState } from "react";
 import { Star, X, Loader2 } from "lucide-react";
@@ -109,7 +110,8 @@ function StarGiftDialog({ creatorId, creatorName, postId, onClose }: { creatorId
     }
   };
 
-  return (
+    if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 animate-fade-in" onClick={onClose}>
       <div className="w-full sm:max-w-sm bg-white text-gray-900 rounded-t-3xl sm:rounded-3xl p-5 relative overflow-hidden animate-scale-in" onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 text-gray-400"><X size={20} /></button>
@@ -144,6 +146,7 @@ function StarGiftDialog({ creatorId, creatorName, postId, onClose }: { creatorId
           </>
         )}
       </div>
-    </div>
+        </div>,
+    document.body
   );
 }
