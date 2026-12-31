@@ -347,14 +347,30 @@ function StoryPrivacySheet({
 
 function AddStoryModal({ onClose }: { onClose: () => void }) {
   useBackClose(onClose);
-    // Create story খোলার সাথে সাথে টাইমলাইনের চলমান ভিডিও ও অডিও পজ হবে
+      // Create story খোলার সময় চলমান ভিডিও ও অডিও পজ হবে, আর ব্যাক করলে আবার চালু হবে
   useEffect(() => {
+    const pausedVideos: HTMLVideoElement[] = [];
+    const pausedAudios: HTMLAudioElement[] = [];
     document.querySelectorAll<HTMLVideoElement>("video").forEach((v) => {
-      if (!v.paused) v.pause();
+      if (!v.paused) {
+        v.pause();
+        pausedVideos.push(v);
+      }
     });
     document.querySelectorAll<HTMLAudioElement>("audio").forEach((a) => {
-      if (!a.paused) a.pause();
+      if (!a.paused) {
+        a.pause();
+        pausedAudios.push(a);
+      }
     });
+    return () => {
+      pausedVideos.forEach((v) => {
+        if (v.isConnected) v.play().catch(() => {});
+      });
+      pausedAudios.forEach((a) => {
+        if (a.isConnected) a.play().catch(() => {});
+      });
+    };
   }, []);
   const { ensureUserProfile } = useAuth();
   const [mode, setMode] = useState<"pick" | "text" | "media">("pick");
@@ -983,18 +999,30 @@ function StoryViewer({
     };
   }, [musicStoryId]);
 
-    // স্টোরি ওপেন হলে টাইমলাইনের ব্যাকগ্রাউন্ড ভিডিও স্বয়ংক্রিয়ভাবে পজ হবে
+      // স্টোরি ওপেন হলে ব্যাকগ্রাউন্ড ভিডিও ও অডিও পজ হবে, আর ব্যাক করলে আবার চালু হবে
   useEffect(() => {
+    const pausedVideos: HTMLVideoElement[] = [];
+    const pausedAudios: HTMLAudioElement[] = [];
     document.querySelectorAll<HTMLVideoElement>("video").forEach((v) => {
       if (v !== videoRef.current && !v.paused) {
         v.pause();
+        pausedVideos.push(v);
       }
     });
     document.querySelectorAll<HTMLAudioElement>("audio").forEach((a) => {
       if (a !== musicRef.current && !a.paused) {
         a.pause();
+        pausedAudios.push(a);
       }
     });
+    return () => {
+      pausedVideos.forEach((v) => {
+        if (v.isConnected) v.play().catch(() => {});
+      });
+      pausedAudios.forEach((a) => {
+        if (a.isConnected) a.play().catch(() => {});
+      });
+    };
   }, []);
 
   const group = groups[gi];
