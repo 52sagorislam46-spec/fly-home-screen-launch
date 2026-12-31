@@ -648,7 +648,21 @@ function Reel({
                 <input
                   value={shareTerm}
                   onChange={(e) => setShareTerm(e.target.value)}
-                  placeholder                  No friends yet. Follow someone to share reels with them.
+                                    placeholder="Search"
+                  aria-label="Search friends"
+                  className="flex-1 min-w-0 bg-transparent text-sm outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-1">
+              {shareLoading ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 className="animate-spin text-sky-500" size={20} />
+                </div>
+              ) : shareTargets.length === 0 ? (
+                <p className="text-center text-sm text-gray-400 py-6">
+                  No friends yet. Follow someone to share reels with them.
+
                 </p>
               ) : shareTargets.filter((t) =>
                   `${t.displayName} ${t.username}`
