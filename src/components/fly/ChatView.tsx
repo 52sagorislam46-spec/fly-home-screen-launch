@@ -1210,12 +1210,7 @@ export function ChatView({
                 e.target.style.height = "auto";
                 e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  submit(e);
-                }
-              }}
+                            enterKeyHint="enter"
               placeholder="Message..."
               className="flex-1 min-w-0 text-sm bg-transparent outline-none resize-none max-h-28 py-1 leading-relaxed text-gray-900 placeholder:text-gray-400"
             />
