@@ -112,17 +112,23 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
             .setSound(defaultSound)
             .setVibrate(new long[]{0, 500, 250, 500});
 
-        if (isCall) {
-            // Decline বাটন - রিং বন্ধ করে নোটিফিকেশন ডিসমিস করবে
+                if (isCall) {
+            // Decline বাটন - নোটিফিকেশন বন্ধ করে কল কাটার সিগন্যাল পাঠাবে
             Intent declineIntent = new Intent(this, CallActionReceiver.class);
             declineIntent.setAction(CallActionReceiver.ACTION_DECLINE_CALL);
             declineIntent.putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, notificationId);
+            if (data != null) {
+                for (Map.Entry<String, String> entry : data.entrySet()) {
+                    declineIntent.putExtra(entry.getKey(), entry.getValue());
+                }
+            }
             PendingIntent declinePendingIntent = PendingIntent.getBroadcast(this, notificationId + 1, declineIntent, flags);
 
-            // Accept বাটন - কল রিসিভ করে অ্যাপে নিয়ে যাবে
+            // Accept বাটন - নোটিফিকেশন বন্ধ করে অ্যাপ খুলে কল রিসিভ করবে
             Intent acceptIntent = new Intent(this, MainActivity.class);
             acceptIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             acceptIntent.putExtra("call_action", "accept");
+            acceptIntent.putExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, notificationId);
             if (data != null) {
                 for (Map.Entry<String, String> entry : data.entrySet()) {
                     acceptIntent.putExtra(entry.getKey(), entry.getValue());
@@ -134,6 +140,7 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
                    .setFullScreenIntent(pendingIntent, true)
                    .addAction(R.mipmap.ic_launcher, "Decline", declinePendingIntent)
                    .addAction(R.mipmap.ic_launcher, "Accept", acceptPendingIntent);
+        }
         } else {
             // চ্যাট বাবল (Chat Bubble) সাপোর্ট
             try {
