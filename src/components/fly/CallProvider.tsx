@@ -943,6 +943,98 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reject = useCallback(() => teardown("rejected"), [teardown]);
+    const pendingCallActionRef = useRef<{ action: "answer" | "decline"; callId: string } | null>(null);
+
+  useEffect(() => {
+    const clearCallParams = () => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("call");
+        url.searchParams.delete("call_action");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      } catch {
+        /* noop */
+      }
+    };
+
+    const handleCallAction = (action: string, callId: string) => {
+      if (!action || !callId) return;
+      if (action === "decline") {
+        pendingCallActionRef.current = null;
+        if (callIdRef.current === callId) {
+          teardown("rejected");
+        } else {
+          void setCallStatus(callId, "rejected").catch(() => {});
+        }
+        clearCallParams();
+        return;
+      }
+      if (action === "answer" || action === "accept") {
+        pendingCallActionRef.current = { action: "answer", callId };
+        clearCallParams();
+      }
+    };
+
+    const readNativePending = () => {
+      const bridge = (window as unknown as {
+        FlyAndroidBridge?: { consumePendingCallAction?: () => string };
+      }).FlyAndroidBridge;
+      const raw = bridge?.consumePendingCallAction?.() ?? "";
+      if (!raw || !raw.includes("|")) return;
+      const [action = "", callId = ""] = raw.split("|");
+      handleCallAction(action, callId);
+    };
+
+    // URL query param (Web / PWA)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlAction = params.get("call_action") ?? "";
+      const urlCallId = params.get("call") ?? "";
+      if (urlAction && urlCallId) handleCallAction(urlAction, urlCallId);
+    } catch {
+      /* noop */
+    }
+
+    // Native Android cold-start action
+    readNativePending();
+
+    const onNativeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: string; callId?: string }>).detail;
+      if (detail?.action && detail?.callId) {
+        handleCallAction(detail.action, detail.callId);
+      }
+    };
+
+    const onSwMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; action?: string; callId?: string } | undefined;
+      if (data?.type === "fly-call-action" && data.action && data.callId) {
+        handleCallAction(data.action, data.callId);
+      }
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === "visible") readNativePending();
+    };
+
+    window.addEventListener("fly-call-action", onNativeEvent);
+    document.addEventListener("visibilitychange", onVis);
+    navigator.serviceWorker?.addEventListener("message", onSwMessage);
+    return () => {
+      window.removeEventListener("fly-call-action", onNativeEvent);
+      document.removeEventListener("visibilitychange", onVis);
+      navigator.serviceWorker?.removeEventListener("message", onSwMessage);
+    };
+  }, [teardown]);
+
+  useEffect(() => {
+    const pending = pendingCallActionRef.current;
+    if (!pending || pending.action !== "answer") return;
+    if (phase === "incoming" && call?.id === pending.callId && call.offer) {
+      pendingCallActionRef.current = null;
+      void accept();
+    }
+  }, [phase, call?.id, call?.offer, accept]);
+
     const pendingCallActionRef = useRef<{
     callId: string;
     action: "answer" | "decline";
