@@ -87,22 +87,45 @@ self.addEventListener("notificationclose", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   if (event.notification.tag) ringing.delete(event.notification.tag);
-  if (event.action === "decline") return;
+
   /* Keep the target same-origin and relative so Android hands it to the
      installed app instead of opening a fresh Chrome tab. */
   const raw = (event.notification.data && event.notification.data.link) || "/";
   let link = "/";
+  let callId = "";
   try {
     const url = new URL(raw, self.location.origin);
+    callId = url.searchParams.get("call") || "";
+    if (event.action === "answer" || event.action === "decline") {
+      url.searchParams.set("call_action", event.action);
+    }
     link = url.pathname + url.search + url.hash;
   } catch (e) {
     link = "/";
   }
 
+  /* Decline: অ্যাপ খোলা থাকলে সামনে না এনেই কল কেটে দেবে */
+  if (event.action === "decline") {
+    event.waitUntil(
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+        for (const client of list) {
+          client.postMessage({ type: "fly-call-action", action: "decline", callId });
+        }
+        if (list.length === 0 && callId) {
+          return self.clients.openWindow(link);
+        }
+      }),
+    );
+    return;
+  }
 
+  /* Answer বা নোটিফিকেশনে ট্যাপ: অ্যাপ খুলে কল রিসিভ/দেখাবে */
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const client of list) {
+        if (event.action === "answer") {
+          client.postMessage({ type: "fly-call-action", action: "answer", callId });
+        }
         if ("focus" in client) {
           client.navigate(link);
           return client.focus();
@@ -112,3 +135,4 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
