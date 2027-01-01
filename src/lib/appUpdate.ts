@@ -66,19 +66,57 @@ export function subscribeAppUpdate(cb: (update: AppUpdate | null) => void) {
   );
 }
 
-/** Live hook: the published update + whether this user hasn't seen it yet. */
+function normalizeVersion(v: string): number[] {
+  return v
+    .trim()
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+}
+
+function isVersionNewer(remote: string, installed: string): boolean {
+  const r = normalizeVersion(remote);
+  const i = normalizeVersion(installed);
+  const len = Math.max(r.length, i.length);
+  for (let idx = 0; idx < len; idx++) {
+    const rv = r[idx] ?? 0;
+    const iv = i[idx] ?? 0;
+    if (rv > iv) return true;
+    if (rv < iv) return false;
+  }
+  return false;
+}
+
+export function getInstalledAppVersion(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const bridge = (window as unknown as { FlyAndroidBridge?: { getAppVersion?: () => string } }).FlyAndroidBridge;
+    const v = bridge?.getAppVersion?.();
+    return v && v.trim() ? v.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Live hook: the published update + whether this user hasn't installed/seen it yet. */
 export function useAppUpdate(): { update: AppUpdate | null; isNew: boolean } {
   const [update, setUpdate] = useState<AppUpdate | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
+  const [installed, setInstalled] = useState<string | null>(null);
   useEffect(() => {
     try {
       setSeen(localStorage.getItem(SEEN_KEY));
     } catch {
       setSeen(null);
     }
+    setInstalled(getInstalledAppVersion());
     return subscribeAppUpdate(setUpdate);
   }, []);
-  const isNew = !!update && seen !== update.version;
+  const isNew =
+    !!update &&
+    (installed
+      ? isVersionNewer(update.version, installed)
+      : seen !== update.version);
   return { update, isNew };
 }
 
