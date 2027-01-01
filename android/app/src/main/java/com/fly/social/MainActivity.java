@@ -87,7 +87,9 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 return "";
             }
-                @JavascriptInterface
+        }
+
+        @JavascriptInterface
         public String consumePendingCallAction() {
             if (pendingCallAction == null || pendingCallAction.isEmpty()) return "";
             String action = pendingCallAction;
@@ -95,7 +97,6 @@ public class MainActivity extends BridgeActivity {
             pendingCallAction = "";
             pendingCallId = "";
             return action + "|" + cid;
-        }
         }
     }
 

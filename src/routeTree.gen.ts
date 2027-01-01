@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdvisorRouteImport } from './routes/advisor'
 import { Route as AgroRouteImport } from './routes/agro'
 import { Route as CampaignsRouteImport } from './routes/campaigns'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ApiDiagnoseRouteImport } from './routes/api/diagnose'
 import { Route as ApiEmailOtpRouteImport } from './routes/api/email-otp'
@@ -42,6 +43,11 @@ const AgroRoute = AgroRouteImport.update({
 const CampaignsRoute = CampaignsRouteImport.update({
   id: '/campaigns',
   path: '/campaigns',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/advisor': typeof AdvisorRoute
   '/agro': typeof AgroRoute
   '/campaigns': typeof CampaignsRoute
+  '/download': typeof DownloadRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/diagnose': typeof ApiDiagnoseRoute
   '/api/email-otp': typeof ApiEmailOtpRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/advisor': typeof AdvisorRoute
   '/agro': typeof AgroRoute
   '/campaigns': typeof CampaignsRoute
+  '/download': typeof DownloadRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/diagnose': typeof ApiDiagnoseRoute
   '/api/email-otp': typeof ApiEmailOtpRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/advisor': typeof AdvisorRoute
   '/agro': typeof AgroRoute
   '/campaigns': typeof CampaignsRoute
+  '/download': typeof DownloadRoute
   '/reset-password': typeof ResetPasswordRoute
   '/api/diagnose': typeof ApiDiagnoseRoute
   '/api/email-otp': typeof ApiEmailOtpRoute
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/advisor'
     | '/agro'
     | '/campaigns'
+    | '/download'
     | '/reset-password'
     | '/api/diagnose'
     | '/api/email-otp'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/advisor'
     | '/agro'
     | '/campaigns'
+    | '/download'
     | '/reset-password'
     | '/api/diagnose'
     | '/api/email-otp'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/advisor'
     | '/agro'
     | '/campaigns'
+    | '/download'
     | '/reset-password'
     | '/api/diagnose'
     | '/api/email-otp'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   AdvisorRoute: typeof AdvisorRoute
   AgroRoute: typeof AgroRoute
   CampaignsRoute: typeof CampaignsRoute
+  DownloadRoute: typeof DownloadRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiDiagnoseRoute: typeof ApiDiagnoseRoute
   ApiEmailOtpRoute: typeof ApiEmailOtpRoute
@@ -240,6 +253,13 @@ declare module '@tanstack/react-router' {
       path: '/campaigns'
       fullPath: '/campaigns'
       preLoaderRoute: typeof CampaignsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -320,6 +340,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdvisorRoute: AdvisorRoute,
   AgroRoute: AgroRoute,
   CampaignsRoute: CampaignsRoute,
+  DownloadRoute: DownloadRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiDiagnoseRoute: ApiDiagnoseRoute,
   ApiEmailOtpRoute: ApiEmailOtpRoute,

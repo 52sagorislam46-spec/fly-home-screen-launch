@@ -140,7 +140,6 @@ public class FlyFirebaseMessagingService extends FirebaseMessagingService {
                    .setFullScreenIntent(pendingIntent, true)
                    .addAction(R.mipmap.ic_launcher, "Decline", declinePendingIntent)
                    .addAction(R.mipmap.ic_launcher, "Accept", acceptPendingIntent);
-        }
         } else {
             // চ্যাট বাবল (Chat Bubble) সাপোর্ট
             try {
