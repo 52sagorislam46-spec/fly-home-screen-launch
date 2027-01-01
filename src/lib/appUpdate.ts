@@ -146,7 +146,7 @@ export async function publishAppUpdate(input: {
     },
     { merge: true },
   );
-  await broadcastAppUpdate(input);
+    void broadcastAppUpdate(input);
 }
 
 /** Admin only: removes the published update so no one sees it anymore. */
