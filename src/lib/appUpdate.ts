@@ -183,3 +183,40 @@ export async function startAppUpdateDownload(update: AppUpdate): Promise<void> {
   a.click();
   a.remove();
 }
+
+export interface UpdateProgressEvent {
+  status: "downloading" | "ready" | "permission" | "installing" | "error";
+  percent: number;
+  message: string;
+}
+
+type NativeUpdaterBridge = {
+  hasNativeUpdater?: () => boolean;
+  downloadAndInstallApk?: (url: string, fileName: string) => void;
+  installLastApk?: () => void;
+};
+
+function getNativeUpdater(): NativeUpdaterBridge | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as unknown as { FlyAndroidBridge?: NativeUpdaterBridge }).FlyAndroidBridge;
+  if (bridge?.hasNativeUpdater?.() && bridge.downloadAndInstallApk) return bridge;
+  return null;
+}
+
+export function hasNativeAppUpdater(): boolean {
+  return !!getNativeUpdater();
+}
+
+export function startNativeApkUpdate(update: AppUpdate): boolean {
+  const bridge = getNativeUpdater();
+  if (!bridge?.downloadAndInstallApk) return false;
+  bridge.downloadAndInstallApk(update.downloadUrl, updateFileName(update));
+  return true;
+}
+
+export function triggerNativeInstallLastApk(): boolean {
+  const bridge = getNativeUpdater();
+  if (!bridge?.installLastApk) return false;
+  bridge.installLastApk();
+  return true;
+}
