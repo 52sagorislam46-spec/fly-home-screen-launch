@@ -1,15 +1,19 @@
 /**
  * "New app version" UI: a dismissible bottom banner shown to everyone when
- * the admin publishes an update, plus the shared download modal.
+ * the admin publishes an update, plus the shared download/install modal.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Loader2, X } from "lucide-react";
 import { flyLogo } from "./brand";
 import {
+  hasNativeAppUpdater,
   markUpdateSeen,
   startAppUpdateDownload,
+  startNativeApkUpdate,
+  triggerNativeInstallLastApk,
   useAppUpdate,
   type AppUpdate,
+  type UpdateProgressEvent,
 } from "../../lib/appUpdate";
 
 export function AppUpdateModal({
@@ -22,17 +26,68 @@ export function AppUpdateModal({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [needsInstallBtn, setNeedsInstallBtn] = useState(false);
+
+  useEffect(() => {
+    const onProgress = (e: Event) => {
+      const detail = (e as CustomEvent<UpdateProgressEvent>).detail;
+      if (!detail) return;
+      setStatusMsg(detail.message || "");
+      if (detail.status === "downloading") {
+        setBusy(true);
+        setFailed(false);
+        setDone(false);
+        setNeedsInstallBtn(false);
+        setPercent(detail.percent >= 0 ? detail.percent : null);
+      } else if (detail.status === "ready" || detail.status === "installing") {
+        setBusy(false);
+        setFailed(false);
+        setDone(true);
+        setPercent(100);
+        setNeedsInstallBtn(false);
+        markUpdateSeen(update.version);
+      } else if (detail.status === "permission") {
+        setBusy(false);
+        setFailed(false);
+        setDone(true);
+        setPercent(100);
+        setNeedsInstallBtn(true);
+        markUpdateSeen(update.version);
+      } else if (detail.status === "error") {
+        setBusy(false);
+        setFailed(true);
+        setDone(false);
+        setNeedsInstallBtn(false);
+      }
+    };
+    window.addEventListener("fly-update-progress", onProgress);
+    return () => window.removeEventListener("fly-update-progress", onProgress);
+  }, [update.version]);
 
   const download = async () => {
     setBusy(true);
     setDone(false);
     setFailed(false);
+    setNeedsInstallBtn(false);
+    setStatusMsg("");
+    setPercent(null);
+
+    if (hasNativeAppUpdater() && startNativeApkUpdate(update)) {
+      return;
+    }
+
     try {
       await startAppUpdateDownload(update);
       setDone(true);
+      setStatusMsg(
+        'ডাউনলোড শুরু হয়েছে! ফোনের ওপরের নোটিফিকেশনে ডাউনলোড শেষ হলে সেটিতে ট্যাপ করে "Install" চাপুন।',
+      );
       markUpdateSeen(update.version);
     } catch {
       setFailed(true);
+      setStatusMsg("ডাউনলোড শুরু হয়নি। আবার চেষ্টা করুন।");
     } finally {
       setBusy(false);
     }
@@ -65,32 +120,49 @@ export function AppUpdateModal({
             {update.notes}
           </p>
         )}
-        <button
-          onClick={() => void download()}
-          disabled={busy}
-          className="w-full h-11 rounded-2xl bg-sky-500 text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-opacity"
-        >
-          {busy ? (
-            <>
-              <Loader2 size={18} className="animate-spin" /> ডাউনলোড হচ্ছে…
-            </>
-          ) : (
-            <>
-              <Download size={18} /> এখনই আপডেট করুন
-            </>
-          )}
-        </button>
-        {done && (
-          <p className="text-xs font-medium text-emerald-600">
-            ডাউনলোড শুরু হয়েছে! ফোনের ওপরের নোটিফিকেশনে ডাউনলোড শেষ হলে সেটিতে ট্যাপ করে "Install" চাপুন।
+        {busy && percent !== null && (
+          <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+            <div
+              className="bg-sky-500 h-full transition-all duration-150"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+        )}
+        {needsInstallBtn ? (
+          <button
+            onClick={() => triggerNativeInstallLastApk()}
+            className="w-full h-11 rounded-2xl bg-emerald-500 text-white font-semibold flex items-center justify-center gap-2"
+          >
+            <Download size={18} /> ইনস্টল করুন
+          </button>
+        ) : (
+          <button
+            onClick={() => void download()}
+            disabled={busy}
+            className="w-full h-11 rounded-2xl bg-sky-500 text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-opacity"
+          >
+            {busy ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                {percent !== null ? `ডাউনলোড হচ্ছে ${percent}%` : "ডাউনলোড হচ্ছে…"}
+              </>
+            ) : (
+              <>
+                <Download size={18} /> এখনই আপডেট করুন
+              </>
+            )}
+          </button>
+        )}
+        {statusMsg && (
+          <p
+            className={`text-xs font-medium ${
+              failed ? "text-red-500" : "text-emerald-600"
+            }`}
+          >
+            {statusMsg}
           </p>
         )}
-        {failed && (
-          <p className="text-xs font-medium text-red-500">
-            ডাউনলোড শুরু হয়নি। আবার চেষ্টা করুন।
-          </p>
-        )}
-        <button onClick={onClose} className="text-sm text-gray-400">
+        <button onClick={onClose} disabled={busy} className="text-sm text-gray-400 disabled:opacity-40">
           পরে
         </button>
       </div>
