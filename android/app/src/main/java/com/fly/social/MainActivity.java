@@ -41,6 +41,9 @@ import java.net.URL;
 public class MainActivity extends BridgeActivity {
 
     private String fcmToken = "";
+    private static MainActivity activeInstance = null;
+    private String pendingCallAction = "";
+    private String pendingCallId = "";
 
     public class FlyAndroidBridge {
         @JavascriptInterface
@@ -84,6 +87,15 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 return "";
             }
+                @JavascriptInterface
+        public String consumePendingCallAction() {
+            if (pendingCallAction == null || pendingCallAction.isEmpty()) return "";
+            String action = pendingCallAction;
+            String cid = pendingCallId == null ? "" : pendingCallId;
+            pendingCallAction = "";
+            pendingCallId = "";
+            return action + "|" + cid;
+        }
         }
     }
 
@@ -108,6 +120,8 @@ public class MainActivity extends BridgeActivity {
         setupNativeBridge();
         fetchFcmToken();
         configureOfflineCache();
+        activeInstance = this;
+        handleCallIntent(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -279,6 +293,62 @@ public class MainActivity extends BridgeActivity {
                         String js = "window.__FLY_NATIVE_FCM_TOKEN__ = '" + token + "';" +
                                     "try { localStorage.setItem('fly.nativeFcmToken', '" + token + "'); } catch(e){}" +
                                     "window.dispatchEvent(new CustomEvent('fly-native-token', { detail: '" + token + "' }));";
+                        bridge.getWebView().evaluateJavascript(js, null);
+                    }
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+        @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleCallIntent(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (activeInstance == this) activeInstance = null;
+        super.onDestroy();
+    }
+
+    public static boolean tryDispatchCallAction(String action, String callId) {
+        MainActivity inst = activeInstance;
+        if (inst == null || inst.bridge == null || inst.bridge.getWebView() == null) return false;
+        inst.queueAndEmitCallAction(action, callId);
+        return true;
+    }
+
+    private void handleCallIntent(Intent intent) {
+        if (intent == null) return;
+        int notifId = intent.getIntExtra(CallActionReceiver.EXTRA_NOTIFICATION_ID, -1);
+        if (notifId != -1) {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(notifId);
+        }
+        String rawAction = intent.getStringExtra("call_action");
+        if (rawAction == null || rawAction.isEmpty()) return;
+        String action = "accept".equalsIgnoreCase(rawAction) || "answer".equalsIgnoreCase(rawAction)
+            ? "answer"
+            : "decline".equalsIgnoreCase(rawAction) ? "decline" : "";
+        if (action.isEmpty()) return;
+        String callId = CallActionReceiver.extractCallId(intent);
+        intent.removeExtra("call_action");
+        queueAndEmitCallAction(action, callId);
+    }
+
+    private void queueAndEmitCallAction(final String action, final String callId) {
+        final String safeAction = action == null ? "" : action;
+        final String safeCallId = callId == null ? "" : callId.replace("'", "");
+        pendingCallAction = safeAction;
+        pendingCallId = safeCallId;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (bridge != null && bridge.getWebView() != null) {
+                        String js = "window.dispatchEvent(new CustomEvent('fly-call-action', { detail: { action: '" + safeAction + "', callId: '" + safeCallId + "' } }));";
                         bridge.getWebView().evaluateJavascript(js, null);
                     }
                 } catch (Exception ignored) {}
