@@ -943,6 +943,78 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reject = useCallback(() => teardown("rejected"), [teardown]);
+    const pendingCallActionRef = useRef<{
+    callId: string;
+    action: "answer" | "decline";
+  } | null>(null);
+
+  /** Read Answer / Decline action from notification URL or service worker. */
+  useEffect(() => {
+    const clearCallParams = () => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("call");
+        url.searchParams.delete("call_action");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      } catch {
+        /* noop */
+      }
+    };
+
+    const handleAction = (callId: string, action: "answer" | "decline") => {
+      if (!callId) return;
+      if (action === "decline") {
+        if (callIdRef.current === callId) {
+          teardown("rejected");
+        } else {
+          void setCallStatus(callId, "rejected").catch(() => {});
+        }
+        pendingCallActionRef.current = null;
+        clearCallParams();
+        return;
+      }
+      pendingCallActionRef.current = { callId, action };
+      clearCallParams();
+    };
+
+    // URL থেকে পড়া (অ্যাপ বন্ধ থেকে খুললে)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlCallId = params.get("call");
+      const urlAction = params.get("call_action");
+      if (urlCallId && (urlAction === "answer" || urlAction === "decline")) {
+        handleAction(urlCallId, urlAction);
+      }
+    } catch {
+      /* noop */
+    }
+
+    // Service Worker message থেকে পড়া (অ্যাপ আগে থেকেই খোলা থাকলে)
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; callId?: string; action?: string }
+        | undefined;
+      if (data?.type !== "fly-call-action" || !data.callId) return;
+      if (data.action === "answer" || data.action === "decline") {
+        handleAction(data.callId, data.action);
+      }
+    };
+
+    navigator.serviceWorker?.addEventListener("message", onSwMessage);
+    return () => {
+      navigator.serviceWorker?.removeEventListener("message", onSwMessage);
+    };
+  }, [teardown]);
+
+  /** Auto-answer once the incoming call offer is ready. */
+  useEffect(() => {
+    const pending = pendingCallActionRef.current;
+    if (!pending || pending.action !== "answer") return;
+    if (phase === "incoming" && call?.id === pending.callId && call.offer) {
+      pendingCallActionRef.current = null;
+      void accept();
+    }
+  }, [phase, call, accept]);
 
   /** Incoming ring must stop at the invite deadline, even if the caller vanished. */
   const ringDeadline = call?.expiresAt;
