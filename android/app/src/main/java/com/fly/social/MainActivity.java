@@ -53,11 +53,11 @@ public class MainActivity extends BridgeActivity {
             return fcmToken != null ? fcmToken : "";
         }
 
-        @JavascriptInterface
+                @JavascriptInterface
         public void downloadFile(final String url, final String fileName, final String mimeType) {
             startNativeDownload(url, fileName, mimeType);
         }
-    }
+
         @JavascriptInterface
         public boolean hasNativeUpdater() {
             return true;
@@ -77,6 +77,7 @@ public class MainActivity extends BridgeActivity {
                 emitUpdateEvent("error", 0, "আগের ডাউনলোড করা APK পাওয়া যায়নি।");
             }
         }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
