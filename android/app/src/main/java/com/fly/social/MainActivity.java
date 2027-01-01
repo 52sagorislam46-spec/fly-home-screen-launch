@@ -30,6 +30,13 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import android.content.Intent;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.BufferedInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends BridgeActivity {
 
@@ -51,6 +58,25 @@ public class MainActivity extends BridgeActivity {
             startNativeDownload(url, fileName, mimeType);
         }
     }
+        @JavascriptInterface
+        public boolean hasNativeUpdater() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void downloadAndInstallApk(final String url, final String fileName) {
+            startApkUpdate(url, fileName);
+        }
+
+        @JavascriptInterface
+        public void installLastApk() {
+            File apk = new File(getCacheDir(), "fly-update.apk");
+            if (apk.exists() && apk.length() > 0) {
+                launchApkInstaller(apk);
+            } else {
+                emitUpdateEvent("error", 0, "আগের ডাউনলোড করা APK পাওয়া যায়নি।");
+            }
+        }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -288,4 +314,133 @@ public class MainActivity extends BridgeActivity {
             }
         }
     }
+        private void emitUpdateEvent(final String status, final int percent, final String message) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (bridge != null && bridge.getWebView() != null) {
+                        String safeMsg = message == null ? "" : message.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
+                        String js = "window.dispatchEvent(new CustomEvent('fly-update-progress', { detail: { status: '" + status + "', percent: " + percent + ", message: '" + safeMsg + "' } }));";
+                        bridge.getWebView().evaluateJavascript(js, null);
+                    }
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    private void startApkUpdate(final String startUrl, final String fileName) {
+        if (startUrl == null || startUrl.trim().isEmpty()) {
+            emitUpdateEvent("error", 0, "ডাউনলোড লিংক সঠিক নয়।");
+            return;
+        }
+        emitUpdateEvent("downloading", 0, "ডাউনলোড শুরু হচ্ছে...");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection conn = null;
+                InputStream in = null;
+                FileOutputStream out = null;
+                try {
+                    String currentUrl = startUrl.trim();
+                    int redirects = 0;
+                    while (redirects < 6) {
+                        conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(20000);
+                        conn.setReadTimeout(30000);
+                        conn.setRequestProperty("User-Agent", "FlyAppUpdater/1.0");
+                        int code = conn.getResponseCode();
+                        if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
+                            String next = conn.getHeaderField("Location");
+                            conn.disconnect();
+                            if (next == null || next.isEmpty()) break;
+                            currentUrl = next;
+                            redirects++;
+                            continue;
+                        }
+                        break;
+                    }
+                    if (conn == null || conn.getResponseCode() >= 400) {
+                        emitUpdateEvent("error", 0, "ডাউনলোড করা যায়নি। লিংকটি সরাসরি .apk কি না চেক করুন।");
+                        return;
+                    }
+                    int total = conn.getContentLength();
+                    in = new BufferedInputStream(conn.getInputStream());
+                    File outFile = new File(getCacheDir(), "fly-update.apk");
+                    if (outFile.exists()) outFile.delete();
+                    out = new FileOutputStream(outFile);
+
+                    byte[] buffer = new byte[16384];
+                    long downloaded = 0;
+                    int read;
+                    int lastPercent = -1;
+                    byte[] header = new byte[2];
+                    int headerRead = 0;
+
+                    while ((read = in.read(buffer)) != -1) {
+                        if (headerRead < 2) {
+                            for (int i = 0; i < read && headerRead < 2; i++) {
+                                header[headerRead++] = buffer[i];
+                            }
+                        }
+                        out.write(buffer, 0, read);
+                        downloaded += read;
+                        if (total > 0) {
+                            int pct = (int) Math.min(100, (downloaded * 100L) / total);
+                            if (pct != lastPercent) {
+                                lastPercent = pct;
+                                emitUpdateEvent("downloading", pct, "ডাউনলোড হচ্ছে " + pct + "%");
+                            }
+                        } else if (downloaded % (256 * 1024) < 16384) {
+                            emitUpdateEvent("downloading", -1, "ডাউনলোড হচ্ছে...");
+                        }
+                    }
+                    out.flush();
+                    out.close();
+                    out = null;
+
+                    if (headerRead < 2 || header[0] != 0x50 || header[1] != 0x4B) {
+                        outFile.delete();
+                        emitUpdateEvent("error", 0, "এটি সঠিক APK ফাইল নয়। সরাসরি .apk লিংক দিন (Google Drive প্রিভিউ লিংক নয়)।");
+                        return;
+                    }
+                    emitUpdateEvent("ready", 100, "ডাউনলোড সম্পন্ন! ইনস্টল স্ক্রিন খুলছে...");
+                    launchApkInstaller(outFile);
+                } catch (Exception e) {
+                    emitUpdateEvent("error", 0, "ডাউনলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।");
+                } finally {
+                    try { if (out != null) out.close(); } catch (Exception ignored) {}
+                    try { if (in != null) in.close(); } catch (Exception ignored) {}
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private void launchApkInstaller(final File apkFile) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+                        Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                        permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(permIntent);
+                        emitUpdateEvent("permission", 100, "প্রথমে 'Allow from this source' চালু করে ফিরে এসে নিচের 'ইনস্টল করুন' বাটনে চাপুন।");
+                        return;
+                    }
+                    Uri apkUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", apkFile);
+                    Intent install = new Intent(Intent.ACTION_VIEW);
+                    install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(install);
+                    emitUpdateEvent("installing", 100, "ইনস্টল করতে ফোনের 'Update / Install' বাটনে চাপুন।");
+                } catch (Exception e) {
+                    emitUpdateEvent("error", 100, "ইনস্টল স্ক্রিন খোলা যায়নি।");
+                }
+            }
+        });
+    }
+
 }
