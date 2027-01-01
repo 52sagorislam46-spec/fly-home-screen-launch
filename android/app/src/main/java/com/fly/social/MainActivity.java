@@ -77,6 +77,14 @@ public class MainActivity extends BridgeActivity {
                 emitUpdateEvent("error", 0, "আগের ডাউনলোড করা APK পাওয়া যায়নি।");
             }
         }
+                @JavascriptInterface
+        public String getAppVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     @Override
