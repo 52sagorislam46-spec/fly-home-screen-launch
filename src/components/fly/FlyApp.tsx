@@ -404,10 +404,12 @@ function Shell() {
 
     if (deltaX < 0 && idx < order.length - 1) {
       // Swiped Left (আঙুল দিয়ে বামে ঠেলা) -> Go forward
-      navigateTab(order[idx + 1]);
+      const nextTab = order[idx + 1];
+      if (nextTab) navigateTab(nextTab);
     } else if (deltaX > 0 && idx > 0) {
       // Swiped Right (আঙুল দিয়ে ডানে ঠেলা) -> Go backward
-      navigateTab(order[idx - 1]);
+      const previousTab = order[idx - 1];
+      if (previousTab) navigateTab(previousTab);
     }
   };
 

@@ -183,8 +183,8 @@ export const sendPushNotification = createServerFn({ method: "POST" })
         };
 
                 if (data.uids && data.uids.length > 0) {
-          payload.include_aliases = { external_id: data.uids };
-          payload.target_channel = "push";
+          payload["include_aliases"] = { external_id: data.uids };
+          payload["target_channel"] = "push";
         }
         
         const osRes = await fetch("https://onesignal.com/api/v1/notifications", {

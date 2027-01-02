@@ -52,7 +52,7 @@ export function AdminAnalyticsPage({ onBack }: { onBack: () => void }) {
 
         let newUsersToday = 0;
         uSnap.forEach((docSnap) => {
-          const ms = toMs(docSnap.data().createdAt);
+          const ms = toMs(docSnap.data()["createdAt"]);
           if (ms >= todayStart) newUsersToday += 1;
           for (let i = 0; i < dayStarts.length; i++) {
             const start = dayStarts[i] ?? 0;
@@ -63,7 +63,7 @@ export function AdminAnalyticsPage({ onBack }: { onBack: () => void }) {
         });
 
         pSnap.forEach((docSnap) => {
-          const ms = toMs(docSnap.data().createdAt);
+          const ms = toMs(docSnap.data()["createdAt"]);
           for (let i = 0; i < dayStarts.length; i++) {
             const start = dayStarts[i] ?? 0;
             if (ms >= start && ms < start + 86400000 && dayList[i]) {
@@ -74,7 +74,7 @@ export function AdminAnalyticsPage({ onBack }: { onBack: () => void }) {
 
         let pendingWithdrawals = 0;
         wSnap.forEach((docSnap) => {
-          const status = String(docSnap.data().status ?? "pending").toLowerCase();
+          const status = String(docSnap.data()["status"] ?? "pending").toLowerCase();
           if (status === "pending") pendingWithdrawals += 1;
         });
 

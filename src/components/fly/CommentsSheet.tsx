@@ -96,8 +96,14 @@ export function CommentsSheet({
         {/* Drag handle & header */}
         <div
           className="pt-2.5 pb-2.5 border-b border-gray-100 select-none touch-none"
-          onTouchStart={(e) => onDragStart(e.touches[0].clientY)}
-          onTouchMove={(e) => onDragMove(e.touches[0].clientY)}
+          onTouchStart={(e) => {
+            const touch = e.touches.item(0);
+            if (touch) onDragStart(touch.clientY);
+          }}
+          onTouchMove={(e) => {
+            const touch = e.touches.item(0);
+            if (touch) onDragMove(touch.clientY);
+          }}
           onTouchEnd={onDragEnd}
           onMouseDown={(e) => onDragStart(e.clientY)}
           onMouseMove={(e) => onDragMove(e.clientY)}
@@ -170,7 +176,7 @@ export function CommentsSheet({
             <div className="shrink-0">
               <Avatar
                 uid={user.uid}
-                src={profile?.photoURL}
+                {...(profile?.photoURL ? { src: profile.photoURL } : {})}
                 alt={profile?.displayName ?? "You"}
                 size={34}
               />

@@ -115,10 +115,10 @@ async function registerNativeAndroidToken(uid: string): Promise<boolean> {
         token = detail;
       } else if (detail && typeof detail === "object") {
         const obj = detail as Record<string, unknown>;
-        if (typeof obj.token === "string" && obj.token.length > 10) {
-          token = obj.token;
-        } else if (typeof obj.detail === "string" && obj.detail.length > 10) {
-          token = obj.detail;
+        if (typeof obj["token"] === "string" && obj["token"].length > 10) {
+          token = obj["token"];
+        } else if (typeof obj["detail"] === "string" && obj["detail"].length > 10) {
+          token = obj["detail"];
         }
       }
       if (token) {
